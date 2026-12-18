@@ -2,7 +2,6 @@ window.DataService = {
   supabase: null,
   isCloudMode: false,
 
-  // Khởi tạo kết nối
   init() {
     const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.APP_CONFIG;
     if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) {
@@ -14,46 +13,44 @@ window.DataService = {
     }
   },
 
-  // Dữ liệu demo chuẩn theo 14 file đính kèm
   seedDemoLocal() {
-    const KEY = "YKB_KPI_DB_V1";
+    const KEY = "YKB_KPI_DB_V2";
     if (localStorage.getItem(KEY)) return;
     const db = {
-      settings: { schoolBgUrl: "" },
-      departments: [
-        { id: "TO_TOAN_LY", name: "Nhóm Toán - Tổ Toán-Lý" },
-        { id: "TO_VAN_SU", name: "Tổ Văn - Sử - Địa" },
-        { id: "TO_ANH", name: "Tổ Ngoại ngữ" },
-        { id: "TO_VP", name: "Tổ Văn phòng" }
-      ],
+      settings: {
+        topBannerUrl: "",
+        coverPhotoUrl: "",
+        schoolBgUrl: ""
+      },
+      departments: window.APP_CONFIG.DEPARTMENTS,
       users: [
-        { id: "u_admin", username: "admin", passwordHash: "123456", fullName: "Quản trị viên Hệ thống", birthYear: 1982, degree: "ThS", hsl: "4,68", role: "admin", jobTitle: "Quản trị viên", departmentId: "TO_VP", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
-        { id: "u_hoan", username: "hoanpc", passwordHash: "123456", fullName: "Phạm Công Hoan", birthYear: 1984, degree: "Tiến sĩ (TS)", hsl: "4,68 (PC chức vụ 0,15)", role: "dept_head", jobTitle: "Tổ phó – VCQL 04/GD-THPT (bậc 4)", departmentId: "TO_TOAN_LY", emulation: "CSTĐ (Năm trước: LĐTT)", mustChangePassword: false, isActive: true, assignmentNote: "Tổ phó chuyên môn; dạy Toán các lớp 11A, 11C, 11E, 10P; dạy HĐTNHN lớp 11A, 11C; bồi dưỡng HSG Toán lớp 11 (17 tiết/tuần gồm quy đổi)." },
-        { id: "u_quyen", username: "quyenh", passwordHash: "123456", fullName: "Hà Thị Tố Quyên", birthYear: 1981, degree: "Thạc sĩ", hsl: "4,98", role: "dept_head", jobTitle: "Tổ trưởng – VCQL 03/GD-THPT (bậc 4)", departmentId: "TO_TOAN_LY", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
-        { id: "u_nva", username: "nguyenvana", passwordHash: "123456", fullName: "Nguyễn Văn A", birthYear: 1985, degree: "Đại học", hsl: "4,00", role: "teacher", jobTitle: "Giáo viên THPT, bậc 4 (CMNV 01/GD-THPT)", departmentId: "TO_TOAN_LY", emulation: "LĐTT", mustChangePassword: false, isActive: true, assignmentNote: "Dạy Vật lí các lớp 10A, 10B, 12A; chủ nhiệm 10A; phụ trách đội tuyển HSG Vật lí lớp 12." },
-        { id: "u_ht", username: "hieutruong", passwordHash: "123456", fullName: "Nguyễn Chí Thanh", birthYear: 1976, degree: "Thạc sĩ", hsl: "5,42", role: "admin", jobTitle: "Hiệu trưởng – VCQL 01/GD-THPT (bậc 4)", departmentId: "TO_VP", emulation: "CSTĐ", mustChangePassword: false, isActive: true }
+        { id: "u_admin", username: "admin", passwordHash: "123456", fullName: "Quản trị viên Tối cao", birthYear: 1982, degree: "ThS", hsl: "4,68", role: "admin", jobTitle: "Quản trị viên Hệ thống", departmentId: "TO_VP", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
+        { id: "u_ht", username: "hieutruong", passwordHash: "123456", fullName: "Nguyễn Chí Thanh", birthYear: 1976, degree: "ThS", hsl: "5,42", role: "admin", jobTitle: "Hiệu trưởng – VCQL 01/GD-THPT (bậc 4)", departmentId: "BGH", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
+        { id: "u_hoan", username: "hoanpc", passwordHash: "123456", fullName: "Phạm Công Hoan", birthYear: 1984, degree: "Tiến sĩ (TS)", hsl: "4,68 (PC chức vụ 0,15)", role: "dept_head", jobTitle: "Tổ phó – VCQL 04/GD-THPT (bậc 4)", departmentId: "TO_TOAN_LY_CN", emulation: "CSTĐ (Năm trước: LĐTT)", mustChangePassword: false, isActive: true, assignmentNote: "Tổ phó chuyên môn; dạy Toán các lớp 11A, 11C, 11E, 10P; dạy HĐTNHN lớp 11A, 11C; bồi dưỡng HSG Toán lớp 11 (17 tiết/tuần gồm quy đổi)." },
+        { id: "u_quyen", username: "quyenh", passwordHash: "123456", fullName: "Hà Thị Tố Quyên", birthYear: 1981, degree: "Thạc sĩ", hsl: "4,98", role: "dept_head", jobTitle: "Tổ trưởng – VCQL 03/GD-THPT (bậc 4)", departmentId: "TO_TOAN_LY_CN", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
+        { id: "u_nva", username: "nguyenvana", passwordHash: "123456", fullName: "Nguyễn Văn A", birthYear: 1985, degree: "Đại học", hsl: "4,00", role: "teacher", jobTitle: "Giáo viên THPT, bậc 4 (CMNV 01/GD-THPT)", departmentId: "TO_TOAN_LY_CN", emulation: "LĐTT", mustChangePassword: false, isActive: true, assignmentNote: "Dạy Vật lí các lớp 10A, 10B, 12A; chủ nhiệm 10A; phụ trách đội tuyển HSG Vật lí lớp 12." }
       ],
       periodLocks: {},
       tasksByUser: {
         u_hoan: window.CatalogTemplates.getTemplate("hoan_tp"),
         u_nva: window.CatalogTemplates.getTemplate("gv_bac4"),
-        u_quyen: window.CatalogTemplates.getTemplate("tt_vcql03")
+        u_quyen: window.CatalogTemplates.getTemplate("tt_vcql03"),
+        u_ht: window.CatalogTemplates.getTemplate("ht_vcql01")
       },
-      kpiSubmissions: {},      // { `${userId}__${periodId}`: { entries: {...}, note: "" } }
-      commonCriteria: {},      // { `${userId}__${periodId}`: { self: {...}, dept: {...}, principal: {...}, reason: "" } }
-      yearlyRemarks: {}        // { userId: { deptPros, deptCons, prinPros, prinCons, actionPlan } }
+      kpiSubmissions: {},
+      commonCriteria: {},
+      yearlyRemarks: {}
     };
     localStorage.setItem(KEY, JSON.stringify(db));
   },
 
   getLocalDB() {
-    return JSON.parse(localStorage.getItem("YKB_KPI_DB_V1") || "{}");
+    return JSON.parse(localStorage.getItem("YKB_KPI_DB_V2") || "{}");
   },
   saveLocalDB(db) {
-    localStorage.setItem("YKB_KPI_DB_V1", JSON.stringify(db));
+    localStorage.setItem("YKB_KPI_DB_V2", JSON.stringify(db));
   },
 
-  // --- AUTH ---
   async login(username, password) {
     const cleanUser = username.trim().toLowerCase();
     if (this.isCloudMode) {
@@ -98,7 +95,6 @@ window.DataService = {
     }
   },
 
-  // --- USERS & SETTINGS ---
   async getUsers() {
     if (this.isCloudMode) {
       const { data } = await this.supabase.from("profiles").select("*").order("full_name");
@@ -110,31 +106,29 @@ window.DataService = {
   async getDepartments() {
     if (this.isCloudMode) {
       const { data } = await this.supabase.from("departments").select("*");
-      return data || [];
+      return data || window.APP_CONFIG.DEPARTMENTS;
     }
-    return this.getLocalDB().departments || [];
+    return this.getLocalDB().departments || window.APP_CONFIG.DEPARTMENTS;
   },
 
   async getSettings() {
     if (this.isCloudMode) {
       const { data } = await this.supabase.from("school_settings").select("*").eq("id", 1).single();
-      return data || { school_bg_url: "" };
+      return data || {};
     }
-    return this.getLocalDB().settings || { schoolBgUrl: "" };
+    return this.getLocalDB().settings || {};
   },
 
-  async saveSchoolBg(url) {
+  async saveVisualSettings(patch) {
     if (this.isCloudMode) {
-      await this.supabase.from("school_settings").upsert({ id: 1, school_bg_url: url });
+      await this.supabase.from("school_settings").upsert({ id: 1, ...patch });
     } else {
       const db = this.getLocalDB();
-      db.settings = db.settings || {};
-      db.settings.schoolBgUrl = url;
+      db.settings = { ...(db.settings || {}), ...patch };
       this.saveLocalDB(db);
     }
   },
 
-  // --- FILE 1 TASKS ---
   async getUserTasks(userId) {
     if (this.isCloudMode) {
       const { data } = await this.supabase.from("user_tasks").select("tasks").eq("user_id", userId).single();
@@ -155,15 +149,9 @@ window.DataService = {
     }
   },
 
-  // --- KPI SUBMISSIONS (FILE 2) ---
   async getPeriodKPI(userId, periodId) {
     if (this.isCloudMode) {
-      const { data } = await this.supabase
-        .from("kpi_submissions")
-        .select("*")
-        .eq("user_id", userId)
-        .eq("period_id", periodId)
-        .single();
+      const { data } = await this.supabase.from("kpi_submissions").select("*").eq("user_id", userId).eq("period_id", periodId).single();
       return data ? { entries: data.entries || {}, note: data.note || "" } : { entries: {}, note: "" };
     }
     const db = this.getLocalDB();
@@ -184,15 +172,9 @@ window.DataService = {
     }
   },
 
-  // --- COMMON CRITERIA (FILE 3) ---
   async getCommonCriteria(userId, periodId) {
     if (this.isCloudMode) {
-      const { data } = await this.supabase
-        .from("common_criteria_scores")
-        .select("*")
-        .eq("user_id", userId)
-        .eq("period_id", periodId)
-        .single();
+      const { data } = await this.supabase.from("common_criteria_scores").select("*").eq("user_id", userId).eq("period_id", periodId).single();
       return data?.scores || { self: {}, dept: {}, principal: {}, reason: "" };
     }
     const db = this.getLocalDB();
@@ -212,7 +194,6 @@ window.DataService = {
     }
   },
 
-  // --- YEARLY REMARKS ---
   async getYearlyRemarks(userId) {
     if (this.isCloudMode) {
       const { data } = await this.supabase.from("yearly_remarks").select("*").eq("user_id", userId).single();
@@ -232,7 +213,6 @@ window.DataService = {
     }
   },
 
-  // --- KHÓA KỲ ---
   async getPeriodLocks() {
     if (this.isCloudMode) {
       const { data } = await this.supabase.from("kpi_periods").select("id,status");
@@ -254,50 +234,22 @@ window.DataService = {
     }
   },
 
-  // --- XUẤT / NHẬP JSON DỰ PHÒNG TOÀN HỆ THỐNG ---
   async exportFullBackupJSON() {
-    let payload;
-    if (!this.isCloudMode) {
-      payload = this.getLocalDB();
-    } else {
-      const userId = window.App.targetUser.id;
-      const tasks = await this.getUserTasks(userId);
-      const periods = {};
-      for (const p of window.APP_CONFIG.PERIODS) {
-        periods[p.id] = {
-          kpi: await this.getPeriodKPI(userId, p.id),
-          common: await this.getCommonCriteria(userId, p.id)
-        };
-      }
-      payload = { exportedAt: new Date().toISOString(), user: window.App.targetUser, tasks, periods };
-    }
+    const payload = !this.isCloudMode ? this.getLocalDB() : { exportedAt: new Date().toISOString(), user: window.App.targetUser };
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `DuPhong_KPI_${window.App.targetUser?.username || "School"}_${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `DuPhong_KPI_YKB_${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
-    window.App.toast("Đã xuất file JSON dự phòng thành công!", "success");
+    window.App.toast("Đã xuất file JSON dự phòng toàn trường!", "success");
   },
 
   async importFullBackupJSON(file) {
-    const text = await file.text();
-    const data = JSON.parse(text);
+    const data = JSON.parse(await file.text());
     if (!this.isCloudMode && data.users && data.tasksByUser) {
       this.saveLocalDB(data);
       window.App.toast("Đã khôi phục toàn bộ CSDL từ file JSON!", "success");
       location.reload();
-      return;
-    }
-    if (data.tasks && window.App.targetUser) {
-      await this.saveUserTasks(window.App.targetUser.id, data.tasks);
-      if (data.periods) {
-        for (const [pid, obj] of Object.entries(data.periods)) {
-          if (obj.kpi) await this.savePeriodKPI(window.App.targetUser.id, pid, obj.kpi);
-          if (obj.common) await this.saveCommonCriteria(window.App.targetUser.id, pid, obj.common);
-        }
-      }
-      window.App.toast("Đã khôi phục hồ sơ viên chức từ JSON!", "success");
-      window.App.refreshCurrentView();
     }
   }
 };
