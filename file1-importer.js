@@ -2,15 +2,16 @@ window.File1Importer = {
   currentTasks: [],
 
   init() {
-    document.getElementById("upload-file1-input").addEventListener("change", (e) => {
+    document.getElementById("upload-file1-input")?.addEventListener("change", (e) => {
       if (e.target.files[0]) this.handleFileUpload(e.target.files[0]);
       e.target.value = "";
     });
-    document.getElementById("template-selector").addEventListener("change", (e) => {
+    document.getElementById("template-selector")?.addEventListener("change", async (e) => {
       if (!e.target.value) return;
       this.currentTasks = window.CatalogTemplates.getTemplate(e.target.value);
       this.render();
-      window.App.toast("Đã nạp mẫu danh mục QĐ 195! Nhấn 'Lưu Danh mục' để ghi nhận.", "success");
+      await window.DataService.saveUserTasks(window.App.targetUser.id, this.currentTasks);
+      window.App.toast("Đã nạp mẫu QĐ 195! Bạn có thể bấm 'Nhập KPI 14 cột' ngay.", "success");
       e.target.value = "";
     });
   },
@@ -48,20 +49,22 @@ window.File1Importer = {
         this.parseMatrixRows(matrix);
       }
       this.render();
-      window.App.toast(`Đã đọc ${this.currentTasks.length} đầu việc từ File 1! Hãy kiểm tra và bấm Lưu.`, "success");
+      await window.DataService.saveUserTasks(window.App.targetUser.id, this.currentTasks);
+      window.App.toast(`Đã nạp ${this.currentTasks.length} đầu việc từ File mẫu 02 & mở bảng chấm KPI 14 cột!`, "success");
+      // Tự động mở ngay Modal bảng KPI 14 cột theo kỳ đang chọn
+      window.ModalKPI.open(window.App.selectedPeriodId || "T12_2026");
     } catch (err) {
-      window.App.toast("Lỗi đọc File 1: " + err.message, "error");
+      window.App.toast("Lỗi đọc File mẫu 02: " + err.message, "error");
     }
   },
 
-  // Tự động nhận diện các cột theo chuẩn Biểu mẫu 02 (File 1)
   parseMatrixRows(rows) {
     const parsed = [];
     rows.forEach(cols => {
       if (!cols || cols.length < 5) return;
       const stt = parseInt(cols[0], 10);
-      if (isNaN(stt)) return; // Bỏ qua dòng tiêu đề
-      const axisCodeRaw = String(cols[1] || "").trim(); // ví dụ: "T1 / TC1.01" hoặc "T1"
+      if (isNaN(stt)) return;
+      const axisCodeRaw = String(cols[1] || "").trim();
       let axis = "T1", code = `CV.${stt}`;
       if (axisCodeRaw.includes("/")) {
         const parts = axisCodeRaw.split("/");
@@ -71,7 +74,6 @@ window.File1Importer = {
         axis = axisCodeRaw.match(/T[1-6]/)?.[0] || "T1";
         code = String(cols[2] || code).trim();
       }
-      // Xác định cấu trúc File 1 (9 cột) vs File 7 (8 cột)
       const isFile1Format = axisCodeRaw.includes("/");
       const task = isFile1Format ? cols[2] : cols[3];
       const output = isFile1Format ? cols[3] : cols[4];
@@ -82,18 +84,14 @@ window.File1Importer = {
       const storage = isFile1Format ? (cols[8] || "") : (cols[8] || "");
 
       parsed.push({
-        axis,
-        code: code.replace("*", "").trim(),
+        axis, code: code.replace("*", "").trim(),
         isFocus: axisCodeRaw.includes("*") || axis === "T1",
-        task: String(task || ""),
-        output: String(output || ""),
-        qtyUnit: String(qtyUnit || ""),
-        qualityProgress: String(quality || ""),
-        points: pts,
-        storageNote: String(storage || "")
+        task: String(task || ""), output: String(output || ""),
+        qtyUnit: String(qtyUnit || ""), qualityProgress: String(quality || ""),
+        points: pts, storageNote: String(storage || "")
       });
     });
-    if (!parsed.length) throw new Error("Không trích xuất được dòng dữ liệu có STT hợp lệ.");
+    if (!parsed.length) throw new Error("Không trích xuất được dòng dữ liệu hợp lệ.");
     this.currentTasks = parsed;
   },
 
@@ -111,8 +109,7 @@ window.File1Importer = {
   },
 
   syncFromDOM() {
-    const tbody = document.querySelector("#file1-table tbody");
-    const rows = Array.from(tbody.querySelectorAll("tr"));
+    const rows = Array.from(document.querySelectorAll("#file1-table tbody tr"));
     this.currentTasks = rows.map(tr => ({
       axis: tr.querySelector(".f1-axis").value,
       code: tr.querySelector(".f1-code").value.trim(),
@@ -130,7 +127,7 @@ window.File1Importer = {
     this.syncFromDOM();
     await window.DataService.saveUserTasks(window.App.targetUser.id, this.currentTasks);
     this.renderSummary();
-    window.App.toast("Đã lưu Danh mục File 1 thành công!", "success");
+    window.App.toast("Đã lưu Danh mục File mẫu 02!", "success");
   },
 
   renderSummary() {
@@ -141,6 +138,7 @@ window.File1Importer = {
       total += Number(t.points || 0);
     });
     const bar = document.getElementById("file1-axis-summary");
+    if (!bar) return;
     bar.innerHTML = window.APP_CONFIG.AXES.map(ax => {
       const val = window.KPICalculator.round2(sums[ax.id]);
       const cls = val === ax.maxPoints ? "ok" : "warn";
@@ -150,6 +148,7 @@ window.File1Importer = {
 
   render() {
     const tbody = document.querySelector("#file1-table tbody");
+    if (!tbody) return;
     tbody.innerHTML = this.currentTasks.map((t, i) => `
       <tr>
         <td class="col-stt">${i + 1}</td>
@@ -158,14 +157,14 @@ window.File1Importer = {
             ${window.APP_CONFIG.AXES.map(a => `<option value="${a.id}" ${t.axis === a.id ? "selected" : ""}>${a.id}</option>`).join("")}
           </select>
         </td>
-        <td><input type="text" class="f1-code" value="${this.esc(t.code)}" style="width:90px" /></td>
-        <td style="text-align:center"><input type="checkbox" class="f1-focus" ${t.isFocus ? "checked" : ""} title="Mục tiêu trọng tâm (*)" /></td>
-        <td><textarea class="f1-task" rows="2" style="width:190px">${this.esc(t.task)}</textarea></td>
-        <td><textarea class="f1-output" rows="2" style="width:150px">${this.esc(t.output)}</textarea></td>
-        <td><textarea class="f1-qty" rows="2" style="width:140px">${this.esc(t.qtyUnit)}</textarea></td>
-        <td><textarea class="f1-req" rows="2" style="width:170px">${this.esc(t.qualityProgress)}</textarea></td>
-        <td><input type="number" step="0.25" class="f1-pts" value="${t.points}" style="width:65px" /></td>
-        <td><textarea class="f1-store" rows="2" style="width:140px">${this.esc(t.storageNote)}</textarea></td>
+        <td><input type="text" class="f1-code" value="${this.esc(t.code)}" style="width:86px" /></td>
+        <td style="text-align:center"><input type="checkbox" class="f1-focus" ${t.isFocus ? "checked" : ""} /></td>
+        <td><textarea class="f1-task auto-grow" rows="2">${this.esc(t.task)}</textarea></td>
+        <td><textarea class="f1-output auto-grow" rows="2">${this.esc(t.output)}</textarea></td>
+        <td><textarea class="f1-qty auto-grow" rows="2">${this.esc(t.qtyUnit)}</textarea></td>
+        <td><textarea class="f1-req auto-grow" rows="2">${this.esc(t.qualityProgress)}</textarea></td>
+        <td><input type="number" step="0.25" class="f1-pts" value="${t.points}" style="width:62px" /></td>
+        <td><textarea class="f1-store auto-grow" rows="2">${this.esc(t.storageNote)}</textarea></td>
         <td><button class="btn btn-danger btn-sm" onclick="File1Importer.removeRow(${i})">✕</button></td>
       </tr>
     `).join("");
