@@ -4,8 +4,9 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hệ thống Đánh giá KPI Viên chức - THPT Yên Khánh B</title>
-  <link rel="stylesheet" href="css/style.css" />
-  <!-- Thư viện đọc Excel, đọc Word (.docx) và Supabase CDN -->
+  <style>.hidden { display: none !important; }</style>
+  <!-- Đường dẫn phẳng khớp 100% với cấu trúc file trên GitHub -->
+  <link rel="stylesheet" href="style.css" />
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -18,29 +19,34 @@
   <section id="login-screen" class="login-wrapper">
     <div class="login-card glass-card">
       <div class="login-header">
-        <div class="badge-school">SỞ GD&ĐT NINH BÌNH • TRƯỜNG THPT YÊN KHÁNH B</div>
-        <h1>HỆ THỐNG QUẢN LÝ & CHẤM ĐIỂM KPI</h1>
-        <p>Theo Nghị định 233/2026/NĐ-CP &amp; Quyết định 195/QĐ-YKB</p>
+        <div class="badge-school">🏫 SỞ GD&ĐT NINH BÌNH • TRƯỜNG THPT YÊN KHÁNH B</div>
+        <h1>HỆ THỐNG QUẢN LÝ &amp; CHẤM ĐIỂM KPI</h1>
+        <p class="muted">Theo Nghị định 233/2026/NĐ-CP &amp; Quyết định 195/QĐ-YKB</p>
+        <div id="mode-status-login" class="status-pill-local">🟢 Chế độ chạy độc lập tại máy (Chưa cần Supabase)</div>
       </div>
+
       <form id="login-form" class="form-stack">
         <label>
           <span>Mã đăng nhập (Ví dụ: <b>hoanpc</b>, <b>quyenh</b>, <b>admin</b>)</span>
-          <input type="text" id="login-username" required placeholder="Nhập mã viên chức..." />
+          <input type="text" id="login-username" required placeholder="Nhập mã viên chức..." autocomplete="username" />
         </label>
         <label>
           <span>Mật khẩu</span>
-          <input type="password" id="login-password" required placeholder="Nhập mật khẩu..." />
+          <input type="password" id="login-password" required placeholder="Nhập mật khẩu..." autocomplete="current-password" />
         </label>
         <div id="login-error" class="error-box hidden"></div>
-        <button type="submit" class="btn btn-primary btn-lg">Đăng nhập hệ thống</button>
+        <button type="submit" class="btn btn-primary btn-lg" style="justify-content:center">🔐 Đăng nhập hệ thống</button>
       </form>
+
       <div class="demo-hint">
-        <b>Tài khoản dùng thử nhanh (mật khẩu chung: <code>123456</code>):</b><br/>
-        • Admin toàn quyền: <code>admin</code><br/>
-        • Tổ phó (File 1 - Phạm Công Hoan): <code>hoanpc</code><br/>
-        • Tổ trưởng (Hà Thị Tố Quyên): <code>quyenh</code><br/>
-        • Giáo viên Bậc 4 (Nguyễn Văn A): <code>nguyenvana</code><br/>
-        • Hiệu trưởng (Nguyễn Chí Thanh): <code>hieutruong</code>
+        <div style="font-weight:700;margin-bottom:6px;color:#1e3a8a">Tài khoản dùng thử nhanh (mật khẩu chung: <code>123456</code>):</div>
+        <div class="quick-login-grid">
+          <button type="button" class="btn btn-outline btn-sm" onclick="App.quickFillLogin('hoanpc')">👤 hoanpc (Tổ phó)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="App.quickFillLogin('quyenh')">👤 quyenh (Tổ trưởng)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="App.quickFillLogin('nguyenvana')">👤 nguyenvana (GV)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="App.quickFillLogin('admin')">⚙️ admin (Toàn quyền)</button>
+          <button type="button" class="btn btn-outline btn-sm" onclick="App.quickFillLogin('hieutruong')">🏛️ hieutruong (BGH)</button>
+        </div>
       </div>
     </div>
   </section>
@@ -48,23 +54,25 @@
   <!-- MODAL BẮT BUỘC ĐỔI MẬT KHẨU LẦN ĐẦU -->
   <div id="force-pw-modal" class="modal-backdrop hidden">
     <div class="modal-box modal-sm glass-card">
-      <h2>Đổi mật khẩu lần đầu</h2>
-      <p class="muted">Để bảo mật, vui lòng tự đặt mật khẩu riêng trước khi chấm KPI.</p>
+      <h2>Đổi mật khẩu cá nhân</h2>
+      <p class="muted">Đặt mật khẩu riêng (tối thiểu 6 ký tự) để bảo mật tài khoản của bạn.</p>
       <form id="force-pw-form" class="form-stack">
-        <label><span>Mật khẩu mới (tối thiểu 6 ký tự)</span><input type="password" id="new-pw-1" minlength="6" required /></label>
+        <label><span>Mật khẩu mới</span><input type="password" id="new-pw-1" minlength="6" required /></label>
         <label><span>Nhập lại mật khẩu mới</span><input type="password" id="new-pw-2" minlength="6" required /></label>
         <div id="force-pw-err" class="error-box hidden"></div>
-        <button type="submit" class="btn btn-primary">Xác nhận &amp; Vào hệ thống</button>
+        <div class="btn-group">
+          <button type="submit" class="btn btn-primary">Xác nhận đổi mật khẩu</button>
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('force-pw-modal').classList.add('hidden')">Đóng</button>
+        </div>
       </form>
     </div>
   </div>
 
   <!-- ỨNG DỤNG CHÍNH -->
   <div id="main-app" class="app-shell hidden">
-    <!-- THANH HEADER & CÁC NÚT CHỨC NĂNG -->
     <header class="topbar glass-card">
       <div class="brand">
-        <div class="brand-title">THPT YÊN KHÁNH B — KPI 2026–2027</div>
+        <div class="brand-title">🏫 THPT YÊN KHÁNH B — HỆ THỐNG KPI 2026–2027</div>
         <div id="user-badge" class="user-subtitle"></div>
       </div>
 
@@ -77,40 +85,39 @@
           <div id="kpi-period-dropdown" class="dropdown-menu hidden"></div>
         </div>
 
-        <button class="btn btn-outline" onclick="App.switchTab('tab-file1')">📂 File 1: Danh mục việc</button>
-        <button class="btn btn-outline" onclick="App.switchTab('tab-common')">📋 File 3: Tiêu chí chung (30đ)</button>
-        <button class="btn btn-outline" onclick="App.switchTab('tab-yearly')">📊 File 4 &amp; 5: Tổng hợp Năm</button>
-        <button class="btn btn-accent" onclick="ExportWordND233.exportCurrentUser()">📄 Xuất Phiếu NĐ 233 (Word)</button>
+        <button class="btn btn-outline nav-tab-btn active-tab" data-tab="tab-file1" onclick="App.switchTab('tab-file1')">📂 File 1: Danh mục việc</button>
+        <button class="btn btn-outline nav-tab-btn" data-tab="tab-common" onclick="App.switchTab('tab-common')">📋 File 3: Tiêu chí chung (30đ)</button>
+        <button class="btn btn-outline nav-tab-btn" data-tab="tab-yearly" onclick="App.switchTab('tab-yearly')">📊 File 4 &amp; 5: Tổng hợp Năm</button>
+        <button class="btn btn-accent" onclick="ExportWordND233.exportCurrentUser()">📄 Xuất NĐ 233 (Word)</button>
 
-        <!-- Nút Admin chỉ hiện cho Quản trị viên -->
-        <button id="btn-admin-tab" class="btn btn-admin hidden" onclick="App.switchTab('tab-admin')">
-          ⚙️ Quản trị viên (Admin)
+        <button id="btn-admin-tab" class="btn btn-admin nav-tab-btn hidden" data-tab="tab-admin" onclick="App.switchTab('tab-admin')">
+          ⚙️ Quản trị (Admin)
         </button>
 
-        <!-- Bộ nút Dự phòng JSON -->
-        <button class="btn btn-warning" onclick="DataService.exportFullBackupJSON()" title="Tải file JSON dự phòng toàn bộ dữ liệu">💾 Dự phòng JSON</button>
-        <label class="btn btn-outline btn-file" title="Khôi phục từ file JSON dự phòng">
+        <button class="btn btn-warning" onclick="DataService.exportFullBackupJSON()" title="Lưu file JSON dự phòng toàn bộ dữ liệu">💾 Dự phòng JSON</button>
+        <label class="btn btn-outline btn-file" title="Khôi phục dữ liệu từ file JSON">
           📥 Nạp JSON <input type="file" id="import-json-backup" accept=".json" hidden />
         </label>
-        <button class="btn btn-danger" onclick="App.logout()">Đăng xuất</button>
+        <button class="btn btn-outline" onclick="App.openChangePw()" title="Đổi mật khẩu">🔑</button>
+        <button class="btn btn-danger" onclick="App.logout()">Thoát</button>
       </div>
     </header>
 
-    <!-- THANH CHỌN VIÊN CHỨC ĐỂ CHẤM/XEM (DÀNH CHO TỔ TRƯỞNG / HIỆU TRƯỞNG / ADMIN) -->
+    <!-- THANH CHỌN VIÊN CHỨC ĐỂ CHẤM/XEM (TỔ TRƯỞNG / HIỆU TRƯỞNG / ADMIN) -->
     <div id="reviewer-bar" class="reviewer-bar glass-card hidden">
       <span>🔎 Đang xem / đánh giá hồ sơ của:</span>
       <select id="target-user-select"></select>
-      <span id="role-mode-label" class="pill"></span>
+      <span id="role-mode-label" class="pill pill-open"></span>
+      <span id="cloud-mode-indicator" class="pill"></span>
     </div>
 
-    <!-- NỘI DUNG CÁC TAB -->
     <main class="main-content">
-      <!-- TAB 1: QUẢN LÝ FILE 1 (DANH MỤC SẢN PHẨM CÔNG VIỆC) -->
+      <!-- TAB 1: FILE 1 -->
       <section id="tab-file1" class="tab-panel glass-card">
         <div class="section-head">
           <div>
             <h2>Biểu mẫu 02 — Danh mục Sản phẩm, Công việc được giao (File 1)</h2>
-            <p class="muted">Upload File 1 (.docx / .xlsx / .csv / .json) hoặc chọn mẫu theo Quyết định 195/QĐ-YKB để làm gốc cho mọi biểu mẫu khác.</p>
+            <p class="muted">Upload File 1 (.docx / .xlsx / .csv / .json) hoặc chọn mẫu QĐ 195/QĐ-YKB để làm gốc cho các kỳ KPI.</p>
           </div>
           <div class="btn-group">
             <label class="btn btn-primary btn-file">
@@ -159,12 +166,12 @@
         </div>
       </section>
 
-      <!-- TAB 2: BIỂU MẪU 07 (TIÊU CHÍ CHUNG 30 ĐIỂM - FILE 3) -->
+      <!-- TAB 2: TIÊU CHÍ CHUNG 30Đ -->
       <section id="tab-common" class="tab-panel glass-card hidden">
         <div class="section-head">
           <div>
             <h2>Biểu mẫu 07 — Bảng chấm chi tiết Tiêu chí chung (Tối đa 30 điểm)</h2>
-            <p class="muted">Đối chiếu Phụ lục 2: Nhóm 1 (10đ), Nhóm 2 (15đ), Nhóm 3 (5đ). Chọn kỳ cần chấm bên dưới.</p>
+            <p class="muted">Đối chiếu Phụ lục 2: Nhóm 1 (10đ), Nhóm 2 (15đ), Nhóm 3 (5đ).</p>
           </div>
           <div class="btn-group">
             <select id="common-period-select" class="select-inline"></select>
@@ -175,35 +182,37 @@
         <div id="common-criteria-container"></div>
       </section>
 
-      <!-- TAB 3: BIỂU MẪU 04 & 01 (THEO DÕI CÁC KỲ & TỔNG HỢP NĂM - FILE 4, 5) -->
+      <!-- TAB 3: TỔNG HỢP NĂM & BIỂU MẪU 01 -->
       <section id="tab-yearly" class="tab-panel glass-card hidden">
         <div class="section-head">
           <div>
             <h2>Biểu mẫu 04 &amp; 01 — Theo dõi điểm các kỳ &amp; Tổng hợp cả năm (2026–2027)</h2>
-            <p class="muted">Quý I đánh giá gộp 3 tháng (nhân 3 khi tính HK1/Năm). HK1 chia 4; HK2 chia 6; Cả năm chia 10.</p>
+            <p class="muted">Quý I đánh giá gộp 3 tháng (hệ số 3). HK1 chia 4; HK2 chia 6; Cả năm chia 10.</p>
           </div>
           <div class="btn-group">
-            <button class="btn btn-accent" onclick="ExportWordND233.exportCurrentUser()">📄 Xuất Phiếu Xếp Loại NĐ 233 (Word)</button>
-            <button class="btn btn-outline" onclick="ExportWordND233.exportSchoolExcel()">📊 Xuất Excel Bảng điểm</button>
+            <button class="btn btn-accent" onclick="ExportWordND233.exportCurrentUser()">📄 Xuất Phiếu NĐ 233 (Word)</button>
+            <button class="btn btn-primary" onclick="ExportWordND233.printND233()">🖨️ In / Lưu PDF Phiếu</button>
+            <button class="btn btn-outline" onclick="ExportWordND233.exportSchoolExcel()">📊 Xuất Excel Danh sách</button>
           </div>
         </div>
         <div id="yearly-summary-container"></div>
       </section>
 
-      <!-- TAB 4: QUẢN TRỊ VIÊN (ADMIN) -->
+      <!-- TAB 4: QUẢN TRỊ VIÊN -->
       <section id="tab-admin" class="tab-panel glass-card hidden">
         <div class="section-head">
           <div>
             <h2>⚙️ Bảng điều khiển Quản trị viên (Toàn quyền hệ thống)</h2>
-            <p class="muted">Quản lý 80 tài khoản, phân tổ, khóa/mở kỳ KPI, cấu hình Cloudinary / Google Drive &amp; phông nền trường.</p>
+            <p class="muted">Quản lý tài khoản, phân tổ, khóa/mở kỳ KPI, phông nền trường &amp; sao lưu dữ liệu.</p>
           </div>
+          <button class="btn btn-danger btn-sm" onclick="App.resetDemoData()">🔄 Khôi phục lại dữ liệu mẫu ban đầu</button>
         </div>
         <div id="admin-panel-container"></div>
       </section>
     </main>
   </div>
 
-  <!-- MODAL LỚN: BẢNG NHẬP KPI 14 CỘT (FILE 2 & FILE 8) -->
+  <!-- MODAL LỚN: BẢNG NHẬP KPI 14 CỘT -->
   <div id="kpi-modal" class="modal-backdrop hidden">
     <div class="modal-box modal-xl glass-card">
       <div class="modal-header">
@@ -212,9 +221,9 @@
           <div id="kpi-modal-subtitle" class="muted"></div>
         </div>
         <div class="btn-group">
-          <button class="btn btn-outline" onclick="ModalKPI.quickFillAll(90)">⚡ Đặt tất cả Đạt (90%)</button>
-          <button class="btn btn-success" onclick="ModalKPI.quickFillAll(100)">🌟 Đặt Vượt (100%)</button>
-          <button class="btn btn-warning" onclick="ModalKPI.exportPeriodJSON()">💾 Xuất JSON kỳ này</button>
+          <button class="btn btn-outline" onclick="ModalKPI.quickFillAll(90)">⚡ Tất cả Đạt (90%)</button>
+          <button class="btn btn-success" onclick="ModalKPI.quickFillAll(100)">🌟 Tất cả Vượt (100%)</button>
+          <button class="btn btn-warning" onclick="ModalKPI.exportPeriodJSON()">💾 Xuất JSON kỳ</button>
           <button class="btn btn-primary" onclick="ModalKPI.savePeriodKPI()">💾 Lưu điểm KPI</button>
           <button class="btn btn-danger" onclick="ModalKPI.close()">✕ Đóng</button>
         </div>
@@ -226,9 +235,9 @@
         <table class="kpi-table kpi-14-table" id="kpi-14-table">
           <thead>
             <tr>
-              <th rowspan="2" class="col-stt">STT</th>
+              <th rowspan="2" class="col-stt sticky-col-1">STT</th>
               <th rowspan="2" class="col-axis">Trục</th>
-              <th rowspan="2" class="col-code">Mã sản phẩm</th>
+              <th rowspan="2" class="col-code sticky-col-2">Mã sản phẩm</th>
               <th rowspan="2" class="col-task">Nhiệm vụ</th>
               <th rowspan="2" class="col-output">Sản phẩm đầu ra</th>
               <th rowspan="2" class="col-qty">Số lượng, đơn vị tính</th>
@@ -259,21 +268,55 @@
     </div>
   </div>
 
-  <!-- MODAL XEM ẢNH / ĐỒNG BỘ CLOUD -->
+  <!-- MODAL TÍNH TỶ LỆ NHANH (VÍ DỤ 11/12 BUỔI -> 90 * 11/12) -->
+  <div id="ratio-modal" class="modal-backdrop hidden">
+    <div class="modal-box modal-sm glass-card">
+      <h3>📐 Tính tỷ lệ hoàn thành (%)</h3>
+      <p class="muted" id="ratio-modal-desc">Theo File 8: Chưa đạt = 90% × (Thực hiện ÷ Chỉ tiêu)</p>
+      <div class="form-stack">
+        <label><span>Số lượng đã đạt / đúng hạn:</span><input type="number" step="0.01" id="ratio-done" value="11" /></label>
+        <label><span>Chỉ tiêu được giao (hoặc số đã làm):</span><input type="number" step="0.01" id="ratio-total" value="12" /></label>
+        <label><span>Mức cơ sở (%):</span>
+          <select id="ratio-base">
+            <option value="90">90% (Mức Đạt × tỷ lệ đáp ứng)</option>
+            <option value="100">100% (Tỷ lệ thô)</option>
+          </select>
+        </label>
+        <div class="axis-chip ok" id="ratio-preview" style="text-align:center">Kết quả: 82.50%</div>
+        <div class="btn-group" style="justify-content:flex-end">
+          <button type="button" class="btn btn-outline" onclick="document.getElementById('ratio-modal').classList.add('hidden')">Hủy</button>
+          <button type="button" class="btn btn-primary" onclick="ModalKPI.applyRatio()">Áp dụng vào ô</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- LIGHTBOX XEM ẢNH / TÀI LIỆU MINH CHỨNG -->
+  <div id="preview-modal" class="modal-backdrop hidden" onclick="if(event.target===this)this.classList.add('hidden')">
+    <div class="modal-box glass-card" style="max-width:860px;text-align:center">
+      <div class="modal-header">
+        <h3 id="preview-title" style="margin:0">Xem minh chứng</h3>
+        <button class="btn btn-danger btn-sm" onclick="document.getElementById('preview-modal').classList.add('hidden')">✕ Đóng</button>
+      </div>
+      <div id="preview-body" style="padding:14px;max-height:72vh;overflow:auto"></div>
+    </div>
+  </div>
+
   <div id="toast-container" class="toast-container"></div>
 
-  <!-- SCRIPTS MODULE -->
-  <script src="js/config.js"></script>
-  <script src="js/catalog-templates.js"></script>
-  <script src="js/kpi-calculator.js"></script>
-  <script src="js/storage-dual.js"></script>
-  <script src="js/data-service.js"></script>
-  <script src="js/file1-importer.js"></script>
-  <script src="js/modal-kpi.js"></script>
-  <script src="js/common-criteria.js"></script>
-  <script src="js/yearly-summary.js"></script>
-  <script src="js/export-word-nd233.js"></script>
-  <script src="js/admin-panel.js"></script>
-  <script src="js/app.js"></script>
+  <!-- SCRIPTS MODULE (NẰM PHẲNG TẠI THƯ MỤC GỐC) -->
+  <script src="config.js"></script>
+  <script src="local-vault.js"></script>
+  <script src="catalog-templates.js"></script>
+  <script src="kpi-calculator.js"></script>
+  <script src="storage-dual.js"></script>
+  <script src="data-service.js"></script>
+  <script src="file1-importer.js"></script>
+  <script src="modal-kpi.js"></script>
+  <script src="common-criteria.js"></script>
+  <script src="yearly-summary.js"></script>
+  <script src="export-word-nd233.js"></script>
+  <script src="admin-panel.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
