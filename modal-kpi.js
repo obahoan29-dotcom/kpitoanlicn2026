@@ -4,25 +4,135 @@ window.ModalKPI = {
   entries: {},
   isLocked: false,
   ratioTarget: null,
+  hiddenCols: new Set(),
+  guideOpen: false,
+  guideTab: "file8",
+
+  COLUMNS_META: [
+    { idx: 1, label: "STT" },
+    { idx: 2, label: "Trục" },
+    { idx: 3, label: "Mã sản phẩm" },
+    { idx: 4, label: "Nhiệm vụ" },
+    { idx: 5, label: "Sản phẩm đầu ra" },
+    { idx: 6, label: "Số lượng, ĐVT" },
+    { idx: 7, label: "SL, CL, Tiến độ" },
+    { idx: 8, label: "Điểm giao" },
+    { idx: 9, label: "SL (%) - 20%" },
+    { idx: 10, label: "CL (%) - 65%" },
+    { idx: 11, label: "TĐ (%) - 15%" },
+    { idx: 12, label: "KPI (%)" },
+    { idx: 13, label: "Điểm đạt" },
+    { idx: 14, label: "Minh chứng / Nơi lưu" }
+  ],
 
   initDropdown() {
     const btn = document.getElementById("btn-kpi-dropdown");
     const menu = document.getElementById("kpi-period-dropdown");
-
-    btn.addEventListener("click", async (e) => {
+    btn?.addEventListener("click", async (e) => {
       e.stopPropagation();
       await this.renderDropdownMenu();
       menu.classList.toggle("hidden");
     });
 
-    document.addEventListener("click", (e) => {
-      if (!menu.contains(e.target) && e.target !== btn) menu.classList.add("hidden");
+    const colBtn = document.getElementById("btn-col-toggle");
+    const colMenu = document.getElementById("col-toggle-menu");
+    colBtn?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this.renderColToggleMenu();
+      colMenu.classList.toggle("hidden");
     });
 
-    // Live preview cho modal tính tỷ lệ nhanh
+    document.addEventListener("click", (e) => {
+      if (menu && !menu.contains(e.target) && e.target !== btn) menu.classList.add("hidden");
+      if (colMenu && !colMenu.contains(e.target) && e.target !== colBtn) colMenu.classList.add("hidden");
+    });
+
     ["ratio-done", "ratio-total", "ratio-base"].forEach(id => {
       document.getElementById(id)?.addEventListener("input", () => this.updateRatioPreview());
     });
+
+    this.initColumnResizers();
+  },
+
+  renderColToggleMenu() {
+    const menu = document.getElementById("col-toggle-menu");
+    menu.innerHTML = `<div class="dropdown-group-label">Ẩn / Hiện 14 cột</div>` +
+      this.COLUMNS_META.map(c => `
+        <label class="col-toggle-item">
+          <input type="checkbox" ${!this.hiddenCols.has(c.idx) ? "checked" : ""} onchange="ModalKPI.toggleColumn(${c.idx}, this.checked)" />
+          <span>[${c.idx}] ${c.label}</span>
+        </label>
+      `).join("");
+  },
+
+  toggleColumn(colIdx, visible) {
+    if (visible) this.hiddenCols.delete(colIdx);
+    else this.hiddenCols.add(colIdx);
+    this.applyColumnVisibility();
+  },
+
+  applyColumnVisibility() {
+    const table = document.getElementById("kpi-14-table");
+    if (!table) return;
+    for (let c = 1; c <= 14; c++) {
+      const hide = this.hiddenCols.has(c);
+      table.querySelectorAll(`[data-col="${c}"]`).forEach(el => {
+        el.classList.toggle("col-hidden", hide);
+      });
+    }
+  },
+
+  initColumnResizers() {
+    const table = document.getElementById("kpi-14-table");
+    if (!table) return;
+    table.querySelectorAll("thead tr:first-child th").forEach(th => {
+      if (th.querySelector(".col-resizer")) return;
+      const resizer = document.createElement("div");
+      resizer.className = "col-resizer";
+      resizer.title = "Kéo để tăng/giảm độ rộng cột";
+      th.appendChild(resizer);
+
+      let startX, startW;
+      resizer.addEventListener("mousedown", (e) => {
+        e.stopPropagation();
+        startX = e.pageX;
+        startW = th.offsetWidth;
+        const onMove = (ev) => {
+          const newW = Math.max(36, startW + (ev.pageX - startX));
+          th.style.width = newW + "px";
+          th.style.minWidth = newW + "px";
+        };
+        const onUp = () => {
+          document.removeEventListener("mousemove", onMove);
+          document.removeEventListener("mouseup", onUp);
+        };
+        document.addEventListener("mousemove", onMove);
+        document.addEventListener("mouseup", onUp);
+      });
+    });
+  },
+
+  toggleGuidePane() {
+    this.guideOpen = !this.guideOpen;
+    const pane = document.getElementById("kpi-guide-pane");
+    pane.classList.toggle("hidden", !this.guideOpen);
+    if (this.guideOpen) this.switchGuideTab(this.guideTab);
+  },
+
+  switchGuideTab(tab) {
+    this.guideTab = tab;
+    document.querySelectorAll(".guide-tab-btn").forEach(b => {
+      b.classList.toggle("active-tab", b.dataset.gtab === tab);
+    });
+    document.getElementById("kpi-guide-content").innerHTML = window.GuidesData.renderGuideHtml(tab);
+  },
+
+  loadPdfIntoGuide(input) {
+    const file = input.files[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    document.getElementById("pdf-viewer-frame-wrap").innerHTML =
+      `<iframe src="${url}" style="width:100%;height:100%;border:none;border-radius:6px"></iframe>`;
   },
 
   async renderDropdownMenu() {
@@ -50,16 +160,16 @@ window.ModalKPI = {
   },
 
   async open(periodId) {
-    document.getElementById("kpi-period-dropdown").classList.add("hidden");
+    document.getElementById("kpi-period-dropdown")?.classList.add("hidden");
     this.currentPeriodId = periodId;
-    const periodObj = window.APP_CONFIG.PERIODS.find(p => p.id === periodId);
+    const periodObj = window.APP_CONFIG.PERIODS.find(p => p.id === periodId) || window.APP_CONFIG.PERIODS[1];
     const targetUser = window.App.targetUser;
     const locks = await window.DataService.getPeriodLocks();
     this.isLocked = Boolean(locks[periodId]) && window.App.currentUser.role !== "admin";
 
     this.tasks = await window.DataService.getUserTasks(targetUser.id);
     if (!this.tasks.length) {
-      window.App.toast("Viên chức này chưa có Danh mục File 1! Hãy nạp File 1 trước.", "error");
+      window.App.toast("Chưa có File mẫu 02! Hãy Upload File mẫu 02 hoặc chọn mẫu QĐ 195.", "error");
       window.App.switchTab("tab-file1");
       return;
     }
@@ -67,11 +177,12 @@ window.ModalKPI = {
     const saved = await window.DataService.getPeriodKPI(targetUser.id, periodId);
     this.entries = saved.entries || {};
 
-    document.getElementById("kpi-modal-title").innerText = `Biểu mẫu 03 — Nhập KPI: ${periodObj.label}`;
+    document.getElementById("kpi-modal-title").innerText = `Biểu mẫu 03 — Bảng KPI 14 cột: ${periodObj.label}`;
     document.getElementById("kpi-modal-subtitle").innerText =
       `Viên chức: ${targetUser.fullName} | ${targetUser.jobTitle || ""} ${this.isLocked ? " [KỲ ĐÃ KHÓA]" : ""}`;
 
     this.renderTable();
+    this.applyColumnVisibility();
     document.getElementById("kpi-modal").classList.remove("hidden");
   },
 
@@ -96,17 +207,16 @@ window.ModalKPI = {
 
       return `
         <tr data-key="${this.esc(key)}" data-pts="${t.points}" data-axis="${t.axis}">
-          <td class="col-stt sticky-col-1">${idx + 1}</td>
-          <td class="col-axis">${this.esc(axisName)}</td>
-          <td class="col-code">${t.axis} / ${this.esc(t.code)} ${star}</td>
-          <td class="col-task">${this.esc(t.task)}</td>
-          <td class="col-output">${this.esc(t.output)}</td>
-          <td class="col-qty">${this.esc(t.qtyUnit)}</td>
-          <td class="col-req">${this.esc(t.qualityProgress)}</td>
-          <td class="col-pts">${Number(t.points).toFixed(2)}</td>
+          <td data-col="1" class="text-center">${idx + 1}</td>
+          <td data-col="2">${this.esc(axisName)}</td>
+          <td data-col="3"><b>${t.axis} / ${this.esc(t.code)}</b> ${star}</td>
+          <td data-col="4">${this.esc(t.task)}</td>
+          <td data-col="5">${this.esc(t.output)}</td>
+          <td data-col="6">${this.esc(t.qtyUnit)}</td>
+          <td data-col="7">${this.esc(t.qualityProgress)}</td>
+          <td data-col="8" class="text-center"><b>${Number(t.points).toFixed(2)}</b></td>
 
-          <!-- Cột 9: SL (%) chiếm 20% -->
-          <td class="col-pct">
+          <td data-col="9" class="text-center">
             <input type="number" step="0.01" min="0" max="100" class="pct-input inp-sl" value="${e.sl}" ${dis} oninput="ModalKPI.onRowChange(this)" />
             <div class="preset-mini">
               <button type="button" ${dis} onclick="ModalKPI.setCell(this,'.inp-sl',90)">Đạt</button>
@@ -115,8 +225,7 @@ window.ModalKPI = {
             </div>
           </td>
 
-          <!-- Cột 10: CL (%) chiếm 65% -->
-          <td class="col-pct">
+          <td data-col="10" class="text-center">
             <input type="number" step="0.01" min="0" max="100" class="pct-input inp-cl" value="${e.cl}" ${dis} oninput="ModalKPI.onRowChange(this)" />
             <div class="preset-mini">
               <button type="button" ${dis} onclick="ModalKPI.setCell(this,'.inp-cl',90)">Đạt</button>
@@ -125,8 +234,7 @@ window.ModalKPI = {
             </div>
           </td>
 
-          <!-- Cột 11: TĐ (%) chiếm 15% -->
-          <td class="col-pct">
+          <td data-col="11" class="text-center">
             <input type="number" step="0.01" min="0" max="100" class="pct-input inp-td" value="${e.td}" ${dis} oninput="ModalKPI.onRowChange(this)" />
             <div class="preset-mini">
               <button type="button" ${dis} onclick="ModalKPI.setCell(this,'.inp-td',90)">Đạt</button>
@@ -135,16 +243,12 @@ window.ModalKPI = {
             </div>
           </td>
 
-          <!-- Cột 12: KPI (%) -->
-          <td class="col-kpi cell-kpi">${calc.kpi.toFixed(2)}%</td>
+          <td data-col="12" class="text-center cell-kpi" style="color:#1d4ed8;font-weight:700">${calc.kpi.toFixed(2)}%</td>
+          <td data-col="13" class="text-center cell-score" style="color:#059669;font-weight:800">${calc.score.toFixed(2)}</td>
 
-          <!-- Cột 13: Điểm đạt -->
-          <td class="col-score cell-score">${calc.score.toFixed(2)}</td>
-
-          <!-- Cột 14a (Trái): Upload ảnh/file -->
-          <td class="col-ev-up">
-            <label class="btn btn-outline btn-sm btn-file ${this.isLocked ? "hidden" : ""}">
-              📷 Upload ảnh/file
+          <td data-col="14">
+            <label class="btn btn-outline btn-xs btn-file ${this.isLocked ? "hidden" : ""}">
+              📷 Up ảnh
               <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" hidden onchange="ModalKPI.handleUpload(this, '${this.esc(key)}')" />
             </label>
             <div class="ev-thumb-list" id="ev-list-${this.safeId(key)}">
@@ -152,9 +256,8 @@ window.ModalKPI = {
             </div>
           </td>
 
-          <!-- Cột 14b (Phải): Ô mô tả nơi lưu ở đâu -->
-          <td class="col-ev-loc">
-            <textarea rows="3" class="inp-loc" ${dis} placeholder="Mô tả nơi lưu trữ minh chứng..." style="width:100%" oninput="ModalKPI.onLocChange('${this.esc(key)}', this.value)">${this.esc(e.storageLoc || "")}</textarea>
+          <td data-col="14">
+            <textarea rows="3" class="inp-loc" ${dis} placeholder="Nơi lưu trữ..." style="width:100%" oninput="ModalKPI.onLocChange('${this.esc(key)}', this.value)">${this.esc(e.storageLoc || "")}</textarea>
           </td>
         </tr>`;
     }).join("");
@@ -164,11 +267,9 @@ window.ModalKPI = {
 
   renderEvChips(key, list) {
     return list.map((ev, i) => {
-      const thumb = ev.previewUrl
-        ? `<img src="${ev.previewUrl}" alt="mc" />`
-        : (ev.mimeType?.startsWith("image/") ? "🖼️" : "📎");
+      const thumb = ev.previewUrl ? `<img src="${ev.previewUrl}" alt="mc" />` : (ev.mimeType?.startsWith("image/") ? "🖼️" : "📎");
       const delBtn = this.isLocked ? "" : `<button type="button" onclick="event.stopPropagation();ModalKPI.removeEv('${this.esc(key)}', ${i})" style="border:none;background:none;color:#dc2626;cursor:pointer;font-weight:700">✕</button>`;
-      return `<div class="ev-chip" onclick="ModalKPI.previewEv('${this.esc(key)}', ${i})" title="Bấm để xem phóng to">${thumb}<span>${this.esc(ev.name.slice(0, 14))}</span>${delBtn}</div>`;
+      return `<div class="ev-chip" onclick="ModalKPI.previewEv('${this.esc(key)}', ${i})">${thumb}<span>${this.esc(ev.name.slice(0, 10))}</span>${delBtn}</div>`;
     }).join("");
   },
 
@@ -241,7 +342,7 @@ window.ModalKPI = {
     const depts = await window.DataService.getDepartments();
     const deptName = depts.find(d => d.id === targetUser.departmentId)?.name || "Chung";
 
-    window.App.toast("Đang xử lý & lưu minh chứng...", "");
+    window.App.toast("Đang nén & lưu minh chứng...", "");
     this.entries[key] = this.entries[key] || { sl: 90, cl: 90, td: 90, storageLoc: "", evidences: [] };
 
     for (const f of files) {
@@ -257,7 +358,7 @@ window.ModalKPI = {
     }
     document.getElementById(`ev-list-${this.safeId(key)}`).innerHTML = this.renderEvChips(key, this.entries[key].evidences);
     fileInput.value = "";
-    window.App.toast("Đã đính kèm minh chứng an toàn!", "success");
+    window.App.toast("Đã lưu minh chứng!", "success");
   },
 
   removeEv(key, idx) {
@@ -275,6 +376,7 @@ window.ModalKPI = {
       this.entries[key].td = pct;
     });
     this.renderTable();
+    this.applyColumnVisibility();
   },
 
   recalcSummary() {
@@ -292,9 +394,9 @@ window.ModalKPI = {
     });
     const sum = window.KPICalculator.summarizePeriod(this.tasks, this.entries);
     document.getElementById("kpi-modal-axis-bar").innerHTML =
-      window.APP_CONFIG.AXES.map(a => `<div class="axis-chip">${a.id}: <b>${sum.byAxis[a.id].toFixed(2)}</b> / ${a.maxPoints}đ</div>`).join("");
+      window.APP_CONFIG.AXES.map(a => `<div class="axis-chip">${a.id}: <b>${sum.byAxis[a.id].toFixed(2)}</b>/${a.maxPoints}đ</div>`).join("");
     document.getElementById("kpi-modal-totals").innerHTML =
-      `Tổng điểm Phần B: <span style="color:#059669;font-size:1.15rem">${sum.totalB.toFixed(2)} / 70,00 điểm</span> &nbsp;|&nbsp; Mức Vượt: ${sum.exceedCount}/${sum.totalTasks} việc`;
+      `Tổng Phần B: <span style="color:#059669;font-size:1.05rem">${sum.totalB.toFixed(2)} / 70,00 điểm</span> | Vượt: ${sum.exceedCount}/${sum.totalTasks} việc`;
     return sum;
   },
 
@@ -307,7 +409,7 @@ window.ModalKPI = {
       byAxis: sum.byAxis,
       updatedAt: new Date().toISOString()
     });
-    window.App.toast(`Đã lưu KPI kỳ này (${sum.totalB.toFixed(2)}/70đ)!`, "success");
+    window.App.toast(`Đã lưu KPI (${sum.totalB.toFixed(2)}/70đ)!`, "success");
     window.YearlySummary.render();
   },
 
