@@ -3,6 +3,7 @@ window.ModalKPI = {
   tasks: [],
   entries: {},
   isLocked: false,
+  ratioTarget: null,
 
   initDropdown() {
     const btn = document.getElementById("btn-kpi-dropdown");
@@ -15,9 +16,12 @@ window.ModalKPI = {
     });
 
     document.addEventListener("click", (e) => {
-      if (!menu.contains(e.target) && e.target !== btn) {
-        menu.classList.add("hidden");
-      }
+      if (!menu.contains(e.target) && e.target !== btn) menu.classList.add("hidden");
+    });
+
+    // Live preview cho modal tính tỷ lệ nhanh
+    ["ratio-done", "ratio-total", "ratio-base"].forEach(id => {
+      document.getElementById(id)?.addEventListener("input", () => this.updateRatioPreview());
     });
   },
 
@@ -65,7 +69,7 @@ window.ModalKPI = {
 
     document.getElementById("kpi-modal-title").innerText = `Biểu mẫu 03 — Nhập KPI: ${periodObj.label}`;
     document.getElementById("kpi-modal-subtitle").innerText =
-      `Viên chức: ${targetUser.fullName} | ${targetUser.jobTitle || ""} ${this.isLocked ? " [KỲ ĐÃ KHÓA - CHỈ XEM]" : ""}`;
+      `Viên chức: ${targetUser.fullName} | ${targetUser.jobTitle || ""} ${this.isLocked ? " [KỲ ĐÃ KHÓA]" : ""}`;
 
     this.renderTable();
     document.getElementById("kpi-modal").classList.remove("hidden");
@@ -92,7 +96,7 @@ window.ModalKPI = {
 
       return `
         <tr data-key="${this.esc(key)}" data-pts="${t.points}" data-axis="${t.axis}">
-          <td class="col-stt">${idx + 1}</td>
+          <td class="col-stt sticky-col-1">${idx + 1}</td>
           <td class="col-axis">${this.esc(axisName)}</td>
           <td class="col-code">${t.axis} / ${this.esc(t.code)} ${star}</td>
           <td class="col-task">${this.esc(t.task)}</td>
@@ -107,6 +111,7 @@ window.ModalKPI = {
             <div class="preset-mini">
               <button type="button" ${dis} onclick="ModalKPI.setCell(this,'.inp-sl',90)">Đạt</button>
               <button type="button" ${dis} onclick="ModalKPI.setCell(this,'.inp-sl',100)">Vượt</button>
+              <button type="button" ${dis} title="Tính tỉ lệ a/b" onclick="ModalKPI.openRatio(this,'.inp-sl')">📐</button>
             </div>
           </td>
 
@@ -116,6 +121,7 @@ window.ModalKPI = {
             <div class="preset-mini">
               <button type="button" ${dis} onclick="ModalKPI.setCell(this,'.inp-cl',90)">Đạt</button>
               <button type="button" ${dis} onclick="ModalKPI.setCell(this,'.inp-cl',100)">Vượt</button>
+              <button type="button" ${dis} title="Tính tỉ lệ a/b" onclick="ModalKPI.openRatio(this,'.inp-cl')">📐</button>
             </div>
           </td>
 
@@ -125,6 +131,7 @@ window.ModalKPI = {
             <div class="preset-mini">
               <button type="button" ${dis} onclick="ModalKPI.setCell(this,'.inp-td',90)">Đạt</button>
               <button type="button" ${dis} onclick="ModalKPI.setCell(this,'.inp-td',100)">Vượt</button>
+              <button type="button" ${dis} title="Tính tỉ lệ a/b" onclick="ModalKPI.openRatio(this,'.inp-td')">📐</button>
             </div>
           </td>
 
@@ -134,7 +141,7 @@ window.ModalKPI = {
           <!-- Cột 13: Điểm đạt -->
           <td class="col-score cell-score">${calc.score.toFixed(2)}</td>
 
-          <!-- Cột 14a (Trái): Nút upload ảnh/file -->
+          <!-- Cột 14a (Trái): Upload ảnh/file -->
           <td class="col-ev-up">
             <label class="btn btn-outline btn-sm btn-file ${this.isLocked ? "hidden" : ""}">
               📷 Upload ảnh/file
@@ -157,13 +164,19 @@ window.ModalKPI = {
 
   renderEvChips(key, list) {
     return list.map((ev, i) => {
-      const url = ev.cloudinaryUrl || ev.driveUrl || ev.previewUrl || "#";
-      const thumb = (ev.previewUrl && ev.previewUrl.startsWith("data:image")) || (ev.cloudinaryUrl && /\.(jpg|jpeg|png|webp)/i.test(ev.cloudinaryUrl))
-        ? `<img src="${url}" alt="mc" />` : "📎";
-      const driveBadge = ev.driveUrl ? `<a href="${ev.driveUrl}" target="_blank" title="Xem trên Google Drive">☁️Drive</a>` : "";
-      const delBtn = this.isLocked ? "" : `<button type="button" onclick="ModalKPI.removeEv('${this.esc(key)}', ${i})" style="border:none;background:none;color:#dc2626;cursor:pointer">✕</button>`;
-      return `<div class="ev-chip">${thumb}<a href="${url}" target="_blank">${this.esc(ev.name.slice(0, 14))}</a>${driveBadge}${delBtn}</div>`;
+      const thumb = ev.previewUrl
+        ? `<img src="${ev.previewUrl}" alt="mc" />`
+        : (ev.mimeType?.startsWith("image/") ? "🖼️" : "📎");
+      const delBtn = this.isLocked ? "" : `<button type="button" onclick="event.stopPropagation();ModalKPI.removeEv('${this.esc(key)}', ${i})" style="border:none;background:none;color:#dc2626;cursor:pointer;font-weight:700">✕</button>`;
+      return `<div class="ev-chip" onclick="ModalKPI.previewEv('${this.esc(key)}', ${i})" title="Bấm để xem phóng to">${thumb}<span>${this.esc(ev.name.slice(0, 14))}</span>${delBtn}</div>`;
     }).join("");
+  },
+
+  async previewEv(key, idx) {
+    const ev = this.entries[key]?.evidences?.[idx];
+    if (!ev) return;
+    const url = await window.StorageDual.resolveEvidenceUrl(ev);
+    window.App.openEvidenceModal(ev.name, url, ev.mimeType || "");
   },
 
   setCell(btn, selector, val) {
@@ -171,6 +184,30 @@ window.ModalKPI = {
     const inp = tr.querySelector(selector);
     inp.value = val;
     this.onRowChange(inp);
+  },
+
+  openRatio(btn, selector) {
+    const tr = btn.closest("tr");
+    this.ratioTarget = tr.querySelector(selector);
+    this.updateRatioPreview();
+    document.getElementById("ratio-modal").classList.remove("hidden");
+  },
+
+  updateRatioPreview() {
+    const done = parseFloat(document.getElementById("ratio-done").value) || 0;
+    const tot = parseFloat(document.getElementById("ratio-total").value) || 1;
+    const base = parseFloat(document.getElementById("ratio-base").value) || 90;
+    const res = window.KPICalculator.round2(base * Math.min(1, done / tot));
+    document.getElementById("ratio-preview").innerText = `Kết quả: ${res.toFixed(2)}%`;
+    return res;
+  },
+
+  applyRatio() {
+    if (this.ratioTarget) {
+      this.ratioTarget.value = this.updateRatioPreview();
+      this.onRowChange(this.ratioTarget);
+    }
+    document.getElementById("ratio-modal").classList.add("hidden");
   },
 
   onRowChange(input) {
@@ -189,7 +226,6 @@ window.ModalKPI = {
     this.entries[key].sl = sl;
     this.entries[key].cl = cl;
     this.entries[key].td = td;
-
     this.recalcSummary();
   },
 
@@ -205,7 +241,7 @@ window.ModalKPI = {
     const depts = await window.DataService.getDepartments();
     const deptName = depts.find(d => d.id === targetUser.departmentId)?.name || "Chung";
 
-    window.App.toast("Đang nén & tải minh chứng lên Cloudinary + Google Drive...", "");
+    window.App.toast("Đang xử lý & lưu minh chứng...", "");
     this.entries[key] = this.entries[key] || { sl: 90, cl: 90, td: 90, storageLoc: "", evidences: [] };
 
     for (const f of files) {
@@ -221,7 +257,7 @@ window.ModalKPI = {
     }
     document.getElementById(`ev-list-${this.safeId(key)}`).innerHTML = this.renderEvChips(key, this.entries[key].evidences);
     fileInput.value = "";
-    window.App.toast("Tải minh chứng hoàn tất!", "success");
+    window.App.toast("Đã đính kèm minh chứng an toàn!", "success");
   },
 
   removeEv(key, idx) {
@@ -242,7 +278,6 @@ window.ModalKPI = {
   },
 
   recalcSummary() {
-    // Đảm bảo entries chứa mọi dòng đang hiển thị
     document.querySelectorAll("#kpi-14-tbody tr").forEach(tr => {
       const key = tr.dataset.key;
       if (!this.entries[key]) {
@@ -259,7 +294,7 @@ window.ModalKPI = {
     document.getElementById("kpi-modal-axis-bar").innerHTML =
       window.APP_CONFIG.AXES.map(a => `<div class="axis-chip">${a.id}: <b>${sum.byAxis[a.id].toFixed(2)}</b> / ${a.maxPoints}đ</div>`).join("");
     document.getElementById("kpi-modal-totals").innerHTML =
-      `Tổng điểm Phần B (Nhiệm vụ): <span style="color:#059669;font-size:1.15rem">${sum.totalB.toFixed(2)} / 70,00 điểm</span> &nbsp;|&nbsp; Số công việc đạt mức Vượt: ${sum.exceedCount}/${sum.totalTasks}`;
+      `Tổng điểm Phần B: <span style="color:#059669;font-size:1.15rem">${sum.totalB.toFixed(2)} / 70,00 điểm</span> &nbsp;|&nbsp; Mức Vượt: ${sum.exceedCount}/${sum.totalTasks} việc`;
     return sum;
   },
 
