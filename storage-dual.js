@@ -1,5 +1,4 @@
 window.StorageDual = {
-  // Nén ảnh tối đa 1400px trước khi gửi (tiết kiệm băng thông cho 80 GV)
   async compressImage(file, maxWidth = 1400, quality = 0.78) {
     if (!file.type.startsWith("image/")) return file;
     return new Promise((resolve) => {
@@ -33,28 +32,23 @@ window.StorageDual = {
     });
   },
 
-  // Upload lên Cloudinary (nhanh)
   async uploadToCloudinary(file) {
     const { CLOUDINARY_CLOUD_NAME, CLOUDINARY_UPLOAD_PRESET } = window.APP_CONFIG;
     if (!CLOUDINARY_CLOUD_NAME || !CLOUDINARY_UPLOAD_PRESET) return null;
-
     const fd = new FormData();
     fd.append("file", file);
     fd.append("upload_preset", CLOUDINARY_UPLOAD_PRESET);
     const res = await fetch(`https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/auto/upload`, {
-      method: "POST",
-      body: fd
+      method: "POST", body: fd
     });
     if (!res.ok) throw new Error("Cloudinary upload thất bại");
     const data = await res.json();
     return data.secure_url;
   },
 
-  // Upload song song lên Google Drive qua Google Apps Script (an toàn tuyệt đối)
   async uploadToGoogleDrive(file, meta) {
     const { GAS_DRIVE_WEBHOOK_URL } = window.APP_CONFIG;
     if (!GAS_DRIVE_WEBHOOK_URL) return null;
-
     const base64Full = await this.fileToBase64(file);
     const base64Data = base64Full.split(",")[1];
     const res = await fetch(GAS_DRIVE_WEBHOOK_URL, {
@@ -70,7 +64,7 @@ window.StorageDual = {
     return data.fileUrl || null;
   },
 
-  // Hàm chính: Upload kép + dự phòng cục bộ nếu chưa cấu hình Cloud
+  // Upload kép Cloudinary + Drive; nếu chưa cấu hình máy chủ thì lưu an toàn vào IndexedDB (LocalVault)
   async uploadEvidence(rawFile, meta) {
     const processed = await this.compressImage(rawFile);
     let cloudinaryUrl = null;
@@ -87,22 +81,35 @@ window.StorageDual = {
       console.warn("Lỗi upload cloud:", e);
     }
 
-    // Fallback nếu chạy offline/demo chưa cấu hình Cloudinary & Drive
-    let previewUrl = cloudinaryUrl || driveUrl;
-    if (!previewUrl) {
-      if (processed.size <= 450 * 1024) {
-        previewUrl = await this.fileToBase64(processed);
-      } else {
-        previewUrl = "";
+    let localVaultId = null;
+    let thumbDataUrl = "";
+    if (!cloudinaryUrl && !driveUrl && window.LocalVault) {
+      const saved = await window.LocalVault.saveFile(processed);
+      localVaultId = saved.id;
+      if (processed.type.startsWith("image/")) {
+        thumbDataUrl = saved.dataUrl;
       }
     }
 
     return {
       name: processed.name,
+      mimeType: processed.type,
       cloudinaryUrl,
       driveUrl,
-      previewUrl,
+      localVaultId,
+      previewUrl: cloudinaryUrl || driveUrl || (thumbDataUrl.length < 180000 ? thumbDataUrl : ""),
       uploadedAt: new Date().toISOString()
     };
+  },
+
+  // Lấy URL xem được (từ Cloud hoặc IndexedDB)
+  async resolveEvidenceUrl(ev) {
+    if (ev.cloudinaryUrl) return ev.cloudinaryUrl;
+    if (ev.driveUrl) return ev.driveUrl;
+    if (ev.localVaultId && window.LocalVault) {
+      const rec = await window.LocalVault.getFile(ev.localVaultId);
+      if (rec?.dataUrl) return rec.dataUrl;
+    }
+    return ev.previewUrl || "";
   }
 };
