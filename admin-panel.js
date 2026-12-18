@@ -9,16 +9,18 @@ window.AdminPanel = {
       const dName = depts.find(d => d.id === u.departmentId)?.name || u.departmentId;
       return `
         <tr>
-          <td>${i + 1}</td>
+          <td style="text-align:center">${i + 1}</td>
           <td><b>${u.username}</b></td>
           <td>${u.fullName}</td>
           <td>${dName}</td>
-          <td>${u.role}</td>
+          <td><span class="pill">${u.role}</span></td>
           <td>${u.jobTitle || ""}</td>
           <td><span class="pill ${u.isActive ? "pill-open" : "pill-locked"}">${u.isActive ? "Hoạt động" : "Đã khóa"}</span></td>
           <td>
-            <button class="btn btn-warning btn-sm" onclick="AdminPanel.resetPassword('${u.id}','${u.username}')">🔑 Cấp lại MK</button>
-            <button class="btn btn-outline btn-sm" onclick="AdminPanel.toggleUserActive('${u.id}', ${!u.isActive})">${u.isActive ? "Khóa" : "Mở"}</button>
+            <div class="btn-group">
+              <button class="btn btn-warning btn-sm" onclick="AdminPanel.resetPassword('${u.id}','${u.username}')">🔑 Cấp lại MK</button>
+              <button class="btn btn-outline btn-sm" onclick="AdminPanel.toggleUserActive('${u.id}', ${!u.isActive})">${u.isActive ? "Khóa" : "Mở"}</button>
+            </div>
           </td>
         </tr>`;
     }).join("");
@@ -26,30 +28,30 @@ window.AdminPanel = {
     const periodLockRows = window.APP_CONFIG.PERIODS.map(p => {
       const locked = Boolean(locks[p.id]);
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px dashed #cbd5e1">
-          <span>${p.label}</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px dashed #cbd5e1;gap:8px">
+          <span style="font-size:0.84rem">${p.label}</span>
           <button class="btn btn-sm ${locked ? "btn-danger" : "btn-success"}" onclick="AdminPanel.toggleLock('${p.id}', ${!locked})">
-            ${locked ? "🔒 Đang khóa (Bấm mở)" : "🔓 Đang mở (Bấm khóa)"}
+            ${locked ? "🔒 Đang khóa" : "🔓 Đang mở"}
           </button>
         </div>`;
     }).join("");
 
     document.getElementById("admin-panel-container").innerHTML = `
       <div class="admin-grid">
-        <!-- 1. UPLOAD ẢNH PHÔNG NỀN TRƯỜNG -->
         <div class="admin-card">
           <h3>🖼️ Phông nền Trường THPT Yên Khánh B</h3>
-          <p class="muted">Upload ảnh trường để làm nền toàn bộ giao diện web.</p>
-          <div class="btn-group" style="margin-top:10px">
+          <p class="muted">Upload ảnh trường để làm phông nền trang nhã cho toàn bộ web.</p>
+          <div class="btn-group" style="margin-top:12px">
             <label class="btn btn-primary btn-file">
               📤 Upload ảnh nền trường
               <input type="file" accept="image/*" hidden onchange="AdminPanel.uploadSchoolBg(this)" />
             </label>
-            <button class="btn btn-outline" onclick="AdminPanel.clearSchoolBg()">Xóa nền</button>
+            <button class="btn btn-outline" onclick="AdminPanel.clearSchoolBg()">Xóa nền mặc định</button>
           </div>
+          <hr style="margin:14px 0;border:none;border-top:1px solid #cbd5e1" />
+          <p class="muted"><b>Trạng thái máy chủ:</b> ${window.DataService.isCloudMode ? "☁️ Đã kết nối Supabase Cloud" : "🟢 Đang chạy độc lập tại máy (LocalStorage + IndexedDB)"}</p>
         </div>
 
-        <!-- 2. TẠO TÀI KHOẢN / NHẬP HÀNG LOẠT 80 GV -->
         <div class="admin-card">
           <h3>👤 Tạo tài khoản / Nhập danh sách 80 GV</h3>
           <form id="admin-create-user-form" class="form-stack" style="margin-top:8px">
@@ -74,8 +76,7 @@ window.AdminPanel = {
           </div>
         </div>
 
-        <!-- 3. KHÓA / MỞ KỲ CHẤM KPI -->
-        <div class="admin-card" style="max-height:360px;overflow:auto">
+        <div class="admin-card" style="max-height:390px;overflow:auto">
           <h3>🔒 Quản lý đóng / mở các kỳ KPI</h3>
           ${periodLockRows}
         </div>
@@ -99,17 +100,19 @@ window.AdminPanel = {
   async uploadSchoolBg(inp) {
     const file = inp.files[0];
     if (!file) return;
-    const compressed = await window.StorageDual.compressImage(file, 1920, 0.82);
+    const compressed = await window.StorageDual.compressImage(file, 1440, 0.72);
     let url = await window.StorageDual.uploadToCloudinary(compressed);
     if (!url) url = await window.StorageDual.fileToBase64(compressed);
     await window.DataService.saveSchoolBg(url);
     window.App.applySchoolBg(url);
     window.App.toast("Đã cập nhật ảnh phông nền trường!", "success");
+    inp.value = "";
   },
 
   async clearSchoolBg() {
     await window.DataService.saveSchoolBg("");
     window.App.applySchoolBg("");
+    window.App.toast("Đã khôi phục phông nền mặc định!", "success");
   },
 
   async createSingleUser() {
@@ -153,6 +156,7 @@ window.AdminPanel = {
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
     if (!window.DataService.isCloudMode) {
       const db = window.DataService.getLocalDB();
+      let added = 0;
       rows.forEach((r, i) => {
         const un = String(r.username || "").trim().toLowerCase();
         if (un && !db.users.some(u => u.username === un)) {
@@ -163,10 +167,11 @@ window.AdminPanel = {
             role: r.role || "teacher", jobTitle: r.jobTitle || "Giáo viên THPT",
             passwordHash: "123456", mustChangePassword: true, isActive: true
           });
+          added++;
         }
       });
       window.DataService.saveLocalDB(db);
-      window.App.toast(`Đã nạp ${rows.length} tài khoản từ Excel!`, "success");
+      window.App.toast(`Đã nạp ${added} tài khoản mới từ Excel!`, "success");
       this.render();
       window.App.populateTargetUserDropdown();
     } else {
