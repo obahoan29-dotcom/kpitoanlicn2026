@@ -44,12 +44,11 @@ window.AdminPanel = {
   async openApprovalScope(deptId) {
     document.getElementById("admin-view-kpi-menu")?.classList.add("hidden");
     window.App.closeModal("admin-modal");
-    // Bảo đảm có Modal 30-70 ở nền để khi bấm vào tên GV xem chi tiết không bị hụt luồng
     if (document.getElementById("choice-modal").classList.contains("hidden")) {
       await window.App.openChoiceModal();
     }
     window.ApprovalDashboard.filterDeptId = deptId || "ALL";
-    window.ApprovalDashboard.filterPeriodId = window.App.selectedPeriodId || window.APP_CONFIG.PERIODS[0].id;
+    window.ApprovalDashboard.filterPeriodId = window.App.selectedPeriodId || window.APP_CONFIG.getCurrentQuarterInfo().periodId;
     await window.App.openSubModal("approval-modal");
   },
 
@@ -183,10 +182,12 @@ window.AdminPanel = {
     const periodLockRows = window.APP_CONFIG.PERIODS.map(p => {
       const locked = Boolean(locks[p.id]);
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px dashed #cbd5e1;gap:8px">
-          <span style="font-size:0.84rem">${p.label}</span>
-          <button class="btn btn-xs ${locked ? "btn-danger" : "btn-success"}" onclick="AdminPanel.toggleLock('${p.id}', ${!locked})">
-            ${locked ? "🔒 Khóa" : "🔓 Mở"}
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px dashed #cbd5e1;gap:6px;flex-wrap:wrap">
+          <div style="font-size:0.82rem;flex:1;min-width:140px">
+            <div><b>${p.quarter}:</b> <span class="pill ${locked ? "pill-locked" : "pill-open"}">${locked ? "🔒 Đã khóa" : "🔓 Đang mở"}</span></div>
+          </div>
+          <button class="btn btn-xs ${locked ? "btn-success" : "btn-outline"}" onclick="AdminPanel.toggleLock('${p.id}', ${!locked})">
+            ${locked ? "🔓 Mở khóa kỳ" : "🔒 Khóa kỳ"}
           </button>
         </div>`;
     }).join("");
@@ -222,15 +223,16 @@ window.AdminPanel = {
         </div>
 
         <div class="admin-card">
-          <h3>👥 Thêm GV &amp; Khóa 4 Quý KPI</h3>
+          <h3>👥 Thêm GV &amp; Đóng / Mở 4 Quý KPI</h3>
           <div class="btn-group" style="margin-bottom:8px">
             <button class="btn btn-success btn-sm" onclick="AdminPanel.openAddUserModal()">➕ Thêm Giáo viên mới</button>
             ${isSupreme ? `<button class="btn btn-outline btn-sm" onclick="AdminPanel.toggleShowPasswords()">${this.showPasswords ? "🙈 Ẩn MK" : "👁️ Hiện MK"}</button>` : ""}
           </div>
-          <div style="margin-bottom:8px">
+          <div class="btn-group" style="margin-bottom:8px">
             <label class="btn btn-accent btn-xs btn-file">📊 Nhập từ Excel <input type="file" accept=".xlsx,.xls,.csv" hidden onchange="AdminPanel.importUsersExcel(this)" /></label>
+            <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.unlockAllPeriods()">🔓 Mở khóa tất cả 4 Quý</button>
           </div>
-          <div style="max-height:130px;overflow:auto">${periodLockRows}</div>
+          <div style="max-height:150px;overflow:auto">${periodLockRows}</div>
         </div>
       </div>
 
@@ -259,6 +261,14 @@ window.AdminPanel = {
       </div>`;
 
     this.bindForms();
+  },
+
+  async unlockAllPeriods() {
+    for (const p of window.APP_CONFIG.PERIODS) {
+      await window.DataService.togglePeriodLock(p.id, false);
+    }
+    window.App.toast("🔓 Đã mở khóa cả 4 Quý để giáo viên nhập liệu!", "success");
+    this.render();
   },
 
   openJobDropdown(btnEl, userId) {
@@ -583,6 +593,7 @@ window.AdminPanel = {
 
   async toggleLock(periodId, lock) {
     await window.DataService.togglePeriodLock(periodId, lock);
+    window.App.toast(lock ? "🔒 Đã khóa kỳ đánh giá!" : "🔓 Đã mở khóa kỳ đánh giá!", "success");
     this.render();
   },
 
