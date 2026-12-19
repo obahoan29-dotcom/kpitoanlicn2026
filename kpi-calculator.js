@@ -3,7 +3,7 @@ window.KPICalculator = {
     return Math.round((Number(num || 0) + Number.EPSILON) * 100) / 100;
   },
 
-  // Phân tích 1 ô công thức: "28/28" -> 1, "26/28" -> 0.92857, "95%" -> 0.95, "0.9" -> 0.9, "90" -> 0.9, "0"/"" -> 0
+  // Phân tích 1 chuỗi công thức dạng text cũ ("28/28", "0.9", "95%")
   parseFormulaTerm(raw) {
     const s = String(raw ?? "").trim().replace(",", ".");
     if (!s || s === "0") return 0;
@@ -23,7 +23,45 @@ window.KPICalculator = {
     return v > 1 ? v / 100 : v;
   },
 
-  // Tính mức chấm (%) theo công thức động: multPct × (tổng ô khác 0) / N
+  // Tính mức chấm (%) cho mảng phân số dọc [{ num, den }, ...]:
+  // Đếm mọi phân số đã nhập đủ Tử (kể cả Tử = 0) và Mẫu > 0
+  calcDynamicFractions(multPct, fracs) {
+    const mult = Number(multPct ?? 90);
+    const arr = Array.isArray(fracs) ? fracs : [];
+    let sum = 0;
+    let count = 0;
+    arr.forEach(fr => {
+      if (!fr) return;
+      const nStr = String(fr.num ?? "").trim();
+      const dStr = String(fr.den ?? "").trim();
+      if (nStr === "" || dStr === "") return;
+      const n = parseFloat(nStr);
+      const d = parseFloat(dStr);
+      if (isNaN(n) || isNaN(d) || d <= 0 || n < 0) return;
+      sum += (n / d);
+      count++;
+    });
+    if (count === 0) return { pct: 0, count: 0 };
+    return { pct: this.round2(mult * (sum / count)), count };
+  },
+
+  // Chuỗi gợi ý công thức đọc được: "90% × (28/28 + 26/28) / 2"
+  formatFractionsFormula(multPct, fracs) {
+    const mult = Number(multPct ?? 90);
+    const valid = (Array.isArray(fracs) ? fracs : []).filter(fr => {
+      if (!fr) return false;
+      const nStr = String(fr.num ?? "").trim();
+      const dStr = String(fr.den ?? "").trim();
+      const d = parseFloat(dStr);
+      const n = parseFloat(nStr);
+      return nStr !== "" && dStr !== "" && !isNaN(n) && !isNaN(d) && d > 0 && n >= 0;
+    });
+    if (!valid.length) return "";
+    const parts = valid.map(f => `${f.num}/${f.den}`).join(" + ");
+    return `${mult}% × (${parts}) / ${valid.length}`;
+  },
+
+  // Tính mức chấm (%) dạng mảng text cũ
   calcDynamicLevel(multPct, boxes) {
     const mult = Number(multPct ?? 90);
     const arr = Array.isArray(boxes) ? boxes : [];
@@ -42,18 +80,26 @@ window.KPICalculator = {
     return { pct: this.round2(mult * (sum / count)), count };
   },
 
-  // Chuẩn hóa tính 1 dòng (hỗ trợ cả entry mới dạng công thức lẫn entry cũ sl/cl/td)
+  // Chuẩn hóa tính 1 dòng (ưu tiên phân số dọc slFracs, fallback sang slBoxes hoặc sl cũ)
   calcEntryMetrics(points, entry) {
     const e = entry || {};
-    const slPct = Array.isArray(e.slBoxes)
-      ? this.calcDynamicLevel(e.slMult ?? 90, e.slBoxes).pct
-      : Number(e.sl ?? 90);
-    const clPct = Array.isArray(e.clBoxes)
-      ? this.calcDynamicLevel(e.clMult ?? 90, e.clBoxes).pct
-      : Number(e.cl ?? 90);
-    const tdPct = Array.isArray(e.tdBoxes)
-      ? this.calcDynamicLevel(e.tdMult ?? 90, e.tdBoxes).pct
-      : Number(e.td ?? 90);
+    const slPct = Array.isArray(e.slFracs)
+      ? this.calcDynamicFractions(e.slMult ?? 90, e.slFracs).pct
+      : Array.isArray(e.slBoxes)
+        ? this.calcDynamicLevel(e.slMult ?? 90, e.slBoxes).pct
+        : Number(e.sl ?? 0);
+
+    const clPct = Array.isArray(e.clFracs)
+      ? this.calcDynamicFractions(e.clMult ?? 90, e.clFracs).pct
+      : Array.isArray(e.clBoxes)
+        ? this.calcDynamicLevel(e.clMult ?? 90, e.clBoxes).pct
+        : Number(e.cl ?? 0);
+
+    const tdPct = Array.isArray(e.tdFracs)
+      ? this.calcDynamicFractions(e.tdMult ?? 90, e.tdFracs).pct
+      : Array.isArray(e.tdBoxes)
+        ? this.calcDynamicLevel(e.tdMult ?? 90, e.tdBoxes).pct
+        : Number(e.td ?? 0);
 
     const slContrib = this.round2(slPct * 0.20);
     const clContrib = this.round2(clPct * 0.65);
@@ -69,14 +115,12 @@ window.KPICalculator = {
     };
   },
 
-  // Giữ tương thích ngược cho ExportWord & các module khác
   calcRow(points, sl, cl, td) {
     const rawKPI = Number(sl || 0) * 0.20 + Number(cl || 0) * 0.65 + Number(td || 0) * 0.15;
     const score = this.round2(Number(points || 0) * rawKPI / 100);
     return { kpi: this.round2(rawKPI), rawKPI, score };
   },
 
-  // Tổng hợp điểm Phần B theo 6 trục (bao gồm Tự chấm, Tổ chấm, Hiệu trưởng chấm)
   summarizePeriod(tasks, entriesMap) {
     const byAxis = { T1: 0, T2: 0, T3: 0, T4: 0, T5: 0, T6: 0 };
     let totalB = 0;
@@ -124,13 +168,12 @@ window.KPICalculator = {
     };
   },
 
-  // Tổng hợp năm học theo 4 Quý đồng nhất: Quý I (×3), Quý II (×3), Quý III (×3), Quý IV (×1) -> chia 10
   summarizeYear(periodScores) {
     const p = (id) => periodScores[id] || { A: 0, B: 0, total: 0, hasData: false };
-    const q1 = p("Q1_T9_10_11_2026");      // 3 tháng
-    const q2 = p("Q2_T12_2026_02_2027");   // 3 tháng
-    const q3 = p("Q3_T3_5_2027");          // 3 tháng
-    const q4 = p("Q4_T6_2027");            // 1 tháng
+    const q1 = p("Q1_T9_10_11_2026");
+    const q2 = p("Q2_T12_2026_02_2027");
+    const q3 = p("Q3_T3_5_2027");
+    const q4 = p("Q4_T6_2027");
 
     const hk1A = this.round2((q1.A * 3 + q2.A * 3) / 6);
     const hk1B = this.round2((q1.B * 3 + q2.B * 3) / 6);
