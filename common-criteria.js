@@ -27,11 +27,12 @@ window.CommonCriteria = {
     { group: "A3", code: "3.c", title: "Chủ động đưa ra quyết định trong thẩm quyền, tiên phong nhiệm vụ mới", max: 1.0 }
   ],
 
-  currentPeriodId: "T12_2026",
+  currentPeriodId: "Q1_T9_10_11_2026",
   data: { self: {}, dept: {}, principal: {}, deptApproved: false, principalApproved: false, reason: "" },
 
   init() {
     const sel = document.getElementById("common-period-select");
+    if (!sel) return;
     sel.innerHTML = window.APP_CONFIG.PERIODS.map(p => `<option value="${p.id}">${p.label}</option>`).join("");
     sel.addEventListener("change", (e) => {
       this.currentPeriodId = e.target.value;
@@ -45,6 +46,8 @@ window.CommonCriteria = {
     this.data.self = this.data.self || {};
     this.data.dept = this.data.dept || {};
     this.data.principal = this.data.principal || {};
+    const sel = document.getElementById("common-period-select");
+    if (sel) sel.value = this.currentPeriodId;
     this.render();
   },
 
@@ -116,7 +119,6 @@ window.CommonCriteria = {
       return window.App.toast("Hiệu trưởng đã duyệt toàn trường, Tổ không thể mở khóa!", "error");
     }
     this.collectInputs();
-    // Đảm bảo lưu sẵn mức tối đa cho các ô chưa đụng vào
     this.ITEMS.forEach(it => {
       this.data.self[it.code] = this.getVal("self", it.code, it.max);
       this.data.dept[it.code] = this.getVal("dept", it.code, it.max);
@@ -130,7 +132,7 @@ window.CommonCriteria = {
     await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
     this.render();
     window.App.refreshChoiceScores();
-    window.App.toast(nextState ? "✅ Tổ đã duyệt Biểu mẫu 07 (Hiện tích xanh & khóa GV sửa)!" : "🔓 Đã mở khóa cột Tổ!", "success");
+    window.App.toast(nextState ? "✅ Tổ đã duyệt (Hiện tích xanh từng ô & khóa GV sửa)!" : "🔓 Đã mở khóa cột Tổ!", "success");
   },
 
   async togglePrincipalApproval() {
@@ -150,7 +152,7 @@ window.CommonCriteria = {
     await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
     this.render();
     window.App.refreshChoiceScores();
-    window.App.toast(nextState ? "✅ Hiệu trưởng đã duyệt Biểu mẫu 07!" : "🔓 Đã mở khóa cột Hiệu trưởng!", "success");
+    window.App.toast(nextState ? "✅ Hiệu trưởng đã duyệt!" : "🔓 Đã mở khóa cột Hiệu trưởng!", "success");
   },
 
   render() {
@@ -159,7 +161,7 @@ window.CommonCriteria = {
     const deptApp = Boolean(this.data.deptApproved);
     const prinApp = Boolean(this.data.principalApproved);
 
-    // Khi Tổ đã duyệt hoặc Hiệu trưởng đã duyệt -> Giáo viên không có quyền sửa!
+    // Khi Tổ đã duyệt hoặc Hiệu trưởng đã duyệt -> Giáo viên không có quyền sửa
     const canSelf = (isSelf && !deptApp && !prinApp) || role === "admin";
     const canDept = (role === "dept_head" && !deptApp && !prinApp) || (role === "admin" && !prinApp);
     const canPrin = role === "admin";
@@ -177,7 +179,6 @@ window.CommonCriteria = {
     groups.forEach(grp => {
       const grpItems = this.ITEMS.filter(i => i.group === grp.id);
       grpItems.forEach(it => {
-        // Cả 3 cột tự động hiển thị theo mức điểm tối đa khi chưa có điểm sửa và cho phép bấm vào sửa
         const s = this.getVal("self", it.code, it.max);
         const d = this.getVal("dept", it.code, it.max);
         const p = this.getVal("principal", it.code, it.max);
@@ -235,8 +236,8 @@ window.CommonCriteria = {
     document.getElementById("common-criteria-container").innerHTML = `
       <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;margin-bottom:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
         <div>
-          <b>Biểu mẫu 07 (Phụ lục 5) — BẢNG CHẤM CHI TIẾT TIÊU CHÍ CHUNG CỦA VIÊN CHỨC</b><br/>
-          <span class="muted">Họ và tên: <b>${u.fullName}</b> • Kỳ: <b>${pLabel}</b> • <i>Đối chiếu Phụ lục 2 (A1: Đạt đầy đủ=1,0; Có hạn chế=0,5; Vi phạm=0 | A2, A3: Tốt/Khá/Đạt/Chưa đạt)</i></span>
+          <b>CHẤM ĐIỂM TIÊU CHÍ CHUNG 30 ĐIỂM (Biểu mẫu 07 — Phụ lục 5)</b><br/>
+          <span class="muted">Họ và tên: <b>${u.fullName}</b> (${u.jobTitle || "Giáo viên"}) • Kỳ: <b>${pLabel}</b></span>
         </div>
         <div class="btn-group">
           ${deptApp ? `<span class="pill pill-open">✅ Tổ đã duyệt (${this.data.deptApprovedBy || "Tổ trưởng"})</span>` : `<span class="pill">⏳ Tổ chưa duyệt</span>`}
@@ -292,7 +293,7 @@ window.CommonCriteria = {
     await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
     this.render();
     window.App.refreshChoiceScores();
-    window.App.toast("Đã lưu Tiêu chí chung (Biểu mẫu 07)!", "success");
+    window.App.toast("Đã lưu CHẤM ĐIỂM TIÊU CHÍ CHUNG 30 ĐIỂM!", "success");
     if (window.YearlySummary && !document.getElementById("yearly-modal").classList.contains("hidden")) {
       window.YearlySummary.render();
     }
