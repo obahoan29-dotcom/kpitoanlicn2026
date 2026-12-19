@@ -1,8 +1,8 @@
 window.App = {
   currentUser: null,
   targetUser: null,
-  selectedQuarterId: "Q1",
-  selectedPeriodId: "Q1_T9_10_11_2026",
+  selectedQuarterId: "Q2",
+  selectedPeriodId: "Q2_T12_2026_02_2027",
   selectedDeptId: null,
   coverVisible: true,
   openedViaAdminBtn: false,
@@ -10,6 +10,15 @@ window.App = {
 
   async init() {
     window.DataService.init();
+
+    // TỰ ĐỘNG CHỌN QUÝ CHỨA THỜI GIAN HIỆN TẠI (VD: 20/12/2026 -> QUÝ II)
+    const curQ = window.APP_CONFIG.getCurrentQuarterInfo();
+    this.selectedQuarterId = curQ.quarterId;
+    this.selectedPeriodId = curQ.periodId;
+    window.CommonCriteria.currentPeriodId = curQ.periodId;
+    window.ModalKPI.currentPeriodId = curQ.periodId;
+    if (window.ApprovalDashboard) window.ApprovalDashboard.filterPeriodId = curQ.periodId;
+
     await this.applyVisuals();
     this.renderPortalQuarters();
     await this.renderPortalDepts();
@@ -20,6 +29,7 @@ window.App = {
     const choicePeriodSel = document.getElementById("choice-period-select");
     if (choicePeriodSel) {
       choicePeriodSel.innerHTML = window.APP_CONFIG.PERIODS.map(p => `<option value="${p.id}">${p.label}</option>`).join("");
+      choicePeriodSel.value = this.selectedPeriodId;
       choicePeriodSel.addEventListener("change", (e) => {
         this.selectedPeriodId = e.target.value;
         window.CommonCriteria.currentPeriodId = e.target.value;
@@ -66,6 +76,9 @@ window.App = {
   selectQuarter(qId, periodId) {
     this.selectedQuarterId = qId;
     this.selectedPeriodId = periodId;
+    window.CommonCriteria.currentPeriodId = periodId;
+    window.ModalKPI.currentPeriodId = periodId;
+    if (window.ApprovalDashboard) window.ApprovalDashboard.filterPeriodId = periodId;
     this.renderPortalQuarters();
   },
 
@@ -346,7 +359,6 @@ window.App = {
     document.getElementById("choice-user-badge").innerHTML =
       `👤 <b>${this.currentUser.fullName}</b> (${this.currentUser.username}) &nbsp;•&nbsp; <span style="color:#1d4ed8">${roleDesc}</span>`;
 
-    // Tùy chọn 3 cho Hiệu trưởng / Tổ trưởng / Admin
     const opt3 = document.getElementById("choice-opt-approve");
     if (opt3) {
       const canApprove = (role === "admin" || role === "dept_head");
@@ -374,7 +386,7 @@ window.App = {
 
   async refreshChoiceScores() {
     if (!this.targetUser) return;
-    const pid = this.selectedPeriodId || window.APP_CONFIG.PERIODS[0].id;
+    const pid = this.selectedPeriodId || window.APP_CONFIG.getCurrentQuarterInfo().periodId;
     const cc = await window.DataService.getCommonCriteria(this.targetUser.id, pid);
     const aSelf = window.YearlySummary.calcCommonTotal(cc, "self", "self", "self");
     const aDept = window.YearlySummary.calcCommonTotal(cc, "dept", "dept", "dept");
@@ -399,7 +411,6 @@ window.App = {
     const badgeB = document.getElementById("choice-score-b");
     if (badgeB) badgeB.innerHTML = `${tasks.length} đầu việc • Tự: <b>${sumB.totalB.toFixed(2)}/70</b> | Tổ: <b>${sumB.totalBDept.toFixed(2)}</b> | HT: <b>${sumB.totalBPrin.toFixed(2)}</b> • ${statusB}`;
 
-    // Cập nhật tiến độ cho Tùy chọn 3
     const apvBadge = document.getElementById("choice-approve-badge");
     if (apvBadge && this.currentUser && (this.currentUser.role === "admin" || this.currentUser.role === "dept_head")) {
       const users = await window.DataService.getUsers();
@@ -426,7 +437,6 @@ window.App = {
     await window.ModalKPI.open(this.selectedPeriodId);
   },
 
-  // TÙY CHỌN 3: DUYỆT KPI TOÀN TRƯỜNG (HOẶC TỔ)
   async chooseOptionApprove(customDeptId = null) {
     if (!this.currentUser) return;
     window.ApprovalDashboard.filterPeriodId = this.selectedPeriodId;
