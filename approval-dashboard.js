@@ -1,6 +1,6 @@
 window.ApprovalDashboard = {
   filterDeptId: "ALL",
-  filterPeriodId: "Q1_T9_10_11_2026",
+  filterPeriodId: null,
 
   async render() {
     const cur = window.App.currentUser;
@@ -8,15 +8,14 @@ window.ApprovalDashboard = {
 
     const users = await window.DataService.getUsers();
     const depts = await window.DataService.getDepartments();
-    if (!window.APP_CONFIG.PERIODS.some(p => p.id === this.filterPeriodId)) {
-      this.filterPeriodId = window.APP_CONFIG.PERIODS[0].id;
+    if (!this.filterPeriodId || !window.APP_CONFIG.PERIODS.some(p => p.id === this.filterPeriodId)) {
+      this.filterPeriodId = window.APP_CONFIG.getCurrentQuarterInfo().periodId;
     }
 
     const isSchoolAdmin = (cur.role === "admin");
     if (!isSchoolAdmin) this.filterDeptId = cur.departmentId;
 
     const activeDept = depts.find(d => d.id === this.filterDeptId);
-    // Đặt tên Modal chuẩn theo yêu cầu: TOÀN TRƯỜNG hoặc TỔ ...
     const modalTitle = (isSchoolAdmin && this.filterDeptId === "ALL")
       ? "TOÀN TRƯỜNG"
       : `TỔ ${(activeDept?.name || this.filterDeptId).toUpperCase()}`;
@@ -44,7 +43,6 @@ window.ApprovalDashboard = {
       if (deptApproved) cntDeptOk++;
       if (prinApproved) cntPrinOk++;
 
-      // Khóa màu xanh nhỏ ghi rõ ai duyệt
       let lockBadgeHtml = `<span class="pill">⏳ Chưa duyệt</span>`;
       if (deptApproved && prinApproved) {
         lockBadgeHtml = `<span class="green-lock-pill">🔒 Tổ &amp; HT đã duyệt</span>`;
@@ -54,7 +52,6 @@ window.ApprovalDashboard = {
         lockBadgeHtml = `<span class="green-lock-pill">🔒 Tổ đã duyệt</span>`;
       }
 
-      // Nút Duyệt / Bỏ duyệt từng hàng
       let actionBtns = "";
       if (isSchoolAdmin) {
         if (!prinApproved) {
@@ -148,7 +145,6 @@ window.ApprovalDashboard = {
     }
   },
 
-  // BẤM VÀO TÊN GIÁO VIÊN -> MỞ MODAL "ĐIỀN TIÊU CHÍ CHUNG 30 - KPI CÔNG VIỆC 70" CỦA RIÊNG GIÁO VIÊN ĐÓ
   async openUserChoiceModal(userId) {
     const users = await window.DataService.getUsers();
     const u = users.find(x => x.id === userId);
@@ -161,13 +157,11 @@ window.ApprovalDashboard = {
     await window.App.openChoiceModal();
   },
 
-  // DUYỆT & KHÓA ĐỒNG THỜI CẢ 30Đ LẪN 70Đ CHO 1 GIÁO VIÊN
   async applyApprovalToUser(userId, approve) {
     const cur = window.App.currentUser;
     const isAdmin = (cur.role === "admin");
     const pid = this.filterPeriodId;
 
-    // 1. Phần 30 điểm (Biểu mẫu 07)
     const cc = await window.DataService.getCommonCriteria(userId, pid);
     cc.self = cc.self || {};
     cc.dept = cc.dept || {};
@@ -199,7 +193,6 @@ window.ApprovalDashboard = {
       }
     } else {
       if (isAdmin) {
-        // Hiệu trưởng / Admin bỏ duyệt -> mở khóa cả HT lẫn Tổ để GV sửa được ngay
         cc.principalApproved = false;
         cc.principalApprovedBy = "";
         cc.deptApproved = false;
@@ -214,7 +207,6 @@ window.ApprovalDashboard = {
     }
     await window.DataService.saveCommonCriteria(userId, pid, cc);
 
-    // 2. Phần 70 điểm (Bảng KPI 16 cột)
     const tasks = await window.DataService.getUserTasks(userId);
     const kpi = await window.DataService.getPeriodKPI(userId, pid);
     kpi.entries = kpi.entries || {};
