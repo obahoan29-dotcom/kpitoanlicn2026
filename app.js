@@ -1,8 +1,8 @@
 window.App = {
   currentUser: null,
   targetUser: null,
-  selectedQuarterId: "Q2",
-  selectedPeriodId: "T12_2026",
+  selectedQuarterId: "Q1",
+  selectedPeriodId: "Q1_T9_10_11_2026",
   selectedDeptId: null,
   coverVisible: true,
   openedViaAdminBtn: false,
@@ -31,7 +31,7 @@ window.App = {
     window.File1Importer.init();
     window.ModalKPI.initDropdown();
     window.CommonCriteria.init();
-    if (window.AdminPanel.bindCreateUserForm) window.AdminPanel.bindCreateUserForm();
+    if (window.AdminPanel.bindForms) window.AdminPanel.bindForms();
   },
 
   async applyVisuals() {
@@ -74,23 +74,40 @@ window.App = {
     document.getElementById("total-members-pill").innerText = `Tổng toàn trường: ${users.length} thành viên (hỗ trợ 80+ TV)`;
     document.getElementById("portal-depts-grid").innerHTML = depts.map(d => {
       const count = users.filter(u => u.departmentId === d.id).length;
+      const locked = Boolean(d.locked);
       const cls = [
         d.highlight === "gold" ? "dept-gold" : (d.highlight === "blue" ? "dept-blue" : ""),
-        this.selectedDeptId === d.id ? "dept-selected" : ""
+        this.selectedDeptId === d.id && !locked ? "dept-selected" : "",
+        locked ? "dept-locked" : ""
       ].join(" ");
       return `<button class="dept-card ${cls}" onclick="App.selectPortalDept('${d.id}')">
-        <div class="dept-name">${d.icon || "🏫"} ${d.name}</div>
+        <div class="dept-name">${locked ? "🔒" : (d.icon || "🏫")} ${d.name}</div>
         <div class="dept-count">${count} thành viên</div>
+        ${locked ? `<div class="dept-lock-badge">🔒 Tổ đã bị khóa</div>` : ""}
       </button>`;
     }).join("");
 
     if (this.selectedDeptId) {
-      await this.renderDeptMembersDrawer(this.selectedDeptId);
+      const activeDept = depts.find(d => d.id === this.selectedDeptId);
+      if (activeDept?.locked) {
+        this.selectedDeptId = null;
+        document.getElementById("dept-members-drawer").classList.add("hidden");
+      } else {
+        await this.renderDeptMembersDrawer(this.selectedDeptId);
+      }
     }
   },
 
-  // BƯỚC 1 -> 2: ẤN VÀO TỔ NÀO XÒE DANH SÁCH GIÁO VIÊN TỔ ĐÓ (1. Phạm Công Hoan, 2. Hà Thị Tố Quyên...)
   async selectPortalDept(deptId) {
+    const depts = await window.DataService.getDepartments();
+    const dept = depts.find(d => d.id === deptId);
+    // Khi Tổ bị khóa -> chặn hẳn không cho bấm vào đăng nhập
+    if (dept?.locked) {
+      this.selectedDeptId = null;
+      document.getElementById("dept-members-drawer").classList.add("hidden");
+      return this.toast(`🔒 Tổ "${dept.name}" đang bị Admin khóa, không thể đăng nhập!`, "error");
+    }
+
     if (this.selectedDeptId === deptId) {
       this.selectedDeptId = null;
       document.getElementById("dept-members-drawer").classList.add("hidden");
@@ -106,6 +123,10 @@ window.App = {
     const depts = await window.DataService.getDepartments();
     const users = await window.DataService.getUsers();
     const dept = depts.find(d => d.id === deptId);
+    if (dept?.locked) {
+      drawer.classList.add("hidden");
+      return;
+    }
     const deptUsers = users.filter(u => u.departmentId === deptId);
 
     const listHtml = deptUsers.length
@@ -114,7 +135,7 @@ window.App = {
             <button type="button" class="member-item-btn" onclick="App.openMemberLoginModal('${u.id}')">
               <div>
                 <div><span class="member-item-num">${idx + 1}.</span> <span class="member-item-name">${u.fullName}</span></div>
-                <div class="member-item-role">${u.permissionLabel || (u.role === "dept_head" ? "Quản lý Tổ" : "Giáo viên")} • Mã: <b>${u.username}</b></div>
+                <div class="member-item-role">${u.jobTitle || "Giáo viên"} • ${u.permissionLabel || "Thành viên Tổ"} • Mã: <b>${u.username}</b></div>
               </div>
               <span class="pill ${u.isActive ? "pill-open" : "pill-locked"}">${u.isActive ? "Đăng nhập ➜" : "Đã khóa"}</span>
             </button>
@@ -137,21 +158,23 @@ window.App = {
     drawer.classList.remove("hidden");
   },
 
-  // BƯỚC 3: ẤN VÀO TÊN MÌNH HIỆN LÊN MÀN HÌNH NHỎ TÊN ĐĂNG NHẬP & MẬT KHẨU
   async openMemberLoginModal(userId) {
     this.openedViaAdminBtn = false;
     const users = await window.DataService.getUsers();
     const user = users.find(u => u.id === userId);
     if (!user) return;
     const depts = await window.DataService.getDepartments();
-    const deptName = depts.find(d => d.id === user.departmentId)?.name || "";
+    const dept = depts.find(d => d.id === user.departmentId);
+    if (dept?.locked && user.role !== "admin") {
+      return this.toast(`🔒 Tổ "${dept.name}" đang bị Admin khóa!`, "error");
+    }
 
     document.getElementById("login-modal-title").innerText = `🔐 Đăng nhập — ${user.fullName}`;
     document.getElementById("login-error").classList.add("hidden");
     document.getElementById("dept-member-quick-list").innerHTML = `
       <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:9px 11px;font-size:0.88rem">
-        <div><b>Họ và tên:</b> ${user.fullName}</div>
-        <div><b>Đơn vị:</b> ${deptName} &nbsp;|&nbsp; <b>Quyền:</b> ${user.permissionLabel || user.role}</div>
+        <div><b>Họ và tên:</b> ${user.fullName} &nbsp;|&nbsp; <b>Chức danh:</b> ${user.jobTitle || "Giáo viên"}</div>
+        <div><b>Đơn vị:</b> ${dept?.name || ""} &nbsp;|&nbsp; <b>Quyền:</b> ${user.permissionLabel || user.role}</div>
         <div class="muted" style="font-size:0.8rem;margin-top:3px">Nhập mật khẩu do Admin cấp (Tài khoản mẫu ban đầu có MK: <code>123456</code>).</div>
       </div>`;
 
@@ -200,7 +223,7 @@ window.App = {
   },
 
   openGuideOnly() {
-    this.currentUser = this.currentUser || { id: "u_hoan", username: "hoanpc2026", fullName: "Phạm Công Hoan", role: "dept_head", departmentId: "TO_TOAN_LY_CN", permissionLabel: "Tổ Toán – Lý – CN" };
+    this.currentUser = this.currentUser || { id: "u_hoan", username: "hoanpc2026", fullName: "Phạm Công Hoan", role: "dept_head", departmentId: "TO_TOAN_LY_CN", permissionLabel: "Toán – Lý – CN (Quản lý tổ)" };
     this.targetUser = this.currentUser;
     this.populateTargetUserDropdown().then(() => {
       window.ModalKPI.open(this.selectedPeriodId).then(() => {
@@ -245,7 +268,7 @@ window.App = {
     document.getElementById("force-pw-err").classList.add("hidden");
     const reasonBox = document.getElementById("force-pw-reason");
     if (isForcedFirstLogin) {
-      reasonBox.innerHTML = "⚠️ Đây là lần đăng nhập đầu tiên (hoặc mật khẩu vừa được Admin cấp lại). Bạn <b>bắt buộc phải đổi mật khẩu mới</b> trước khi vào hệ thống!";
+      reasonBox.innerHTML = "⚠️ Đây là lần đăng nhập đầu tiên (hoặc mật khẩu vừa được Admin reset). Bạn <b>bắt buộc phải đổi mật khẩu mới</b> trước khi vào hệ thống!";
       reasonBox.classList.remove("hidden");
     } else {
       reasonBox.classList.add("hidden");
@@ -253,9 +276,7 @@ window.App = {
     document.getElementById("force-pw-modal").classList.remove("hidden");
   },
 
-  openChangePw() {
-    this.openForcePasswordModal(false);
-  },
+  openChangePw() { this.openForcePasswordModal(false); },
 
   cancelForcePassword() {
     this.closeModal("force-pw-modal");
@@ -287,9 +308,9 @@ window.App = {
     }
   },
 
-  // SAU KHI ĐĂNG NHẬP THÀNH CÔNG -> MỞ MODAL "ĐIỂM TIÊU CHÍ CHUNG 30 - KPI CÔNG VIỆC 70"
   async enterMainFlow() {
     document.getElementById("btn-kpi-admin").classList.toggle("hidden", this.currentUser.role !== "admin");
+    document.getElementById("btn-kpi-update-hints")?.classList.toggle("hidden", this.currentUser.role !== "admin");
     const canApprove = this.currentUser.role === "admin" || this.currentUser.role === "dept_head";
     document.getElementById("btn-kpi-approval")?.classList.toggle("hidden", !canApprove);
     document.getElementById("choice-btn-approval")?.classList.toggle("hidden", !canApprove);
@@ -317,7 +338,7 @@ window.App = {
       ? (this.currentUser.isPrincipal ? "Hiệu trưởng / BGH (Phê duyệt toàn trường)" : (this.currentUser.permissionLabel || "Admin Tối cao"))
       : this.currentUser.role === "dept_head"
         ? `Tổ trưởng / Quản lý ${deptName} (Phê duyệt trong tổ)`
-        : `Giáo viên / Thành viên ${deptName}`;
+        : `${this.currentUser.jobTitle || "Giáo viên"} • ${deptName}`;
 
     document.getElementById("choice-user-badge").innerHTML =
       `👤 <b>${this.currentUser.fullName}</b> (${this.currentUser.username}) &nbsp;•&nbsp; <span style="color:#1d4ed8">${roleDesc}</span>`;
@@ -329,9 +350,13 @@ window.App = {
     document.getElementById("choice-modal").classList.remove("hidden");
   },
 
+  closeChoiceModal() {
+    this.closeModal("choice-modal");
+  },
+
   async refreshChoiceScores() {
     if (!this.targetUser) return;
-    const pid = this.selectedPeriodId || "T12_2026";
+    const pid = this.selectedPeriodId || window.APP_CONFIG.PERIODS[0].id;
     const cc = await window.DataService.getCommonCriteria(this.targetUser.id, pid);
     const aSelf = window.YearlySummary.calcCommonTotal(cc, "self", "self", "self");
     const aDept = window.YearlySummary.calcCommonTotal(cc, "dept", "dept", "dept");
@@ -354,10 +379,9 @@ window.App = {
         : "⏳ Đang tự chấm";
 
     const badgeB = document.getElementById("choice-score-b");
-    if (badgeB) badgeB.innerHTML = `${tasks.length} đầu việc • Điểm đạt: <b>${sumB.totalB.toFixed(2)}/70</b> • ${statusB}`;
+    if (badgeB) badgeB.innerHTML = `${tasks.length} đầu việc • Tự: <b>${sumB.totalB.toFixed(2)}/70</b> | Tổ: <b>${sumB.totalBDept.toFixed(2)}</b> | HT: <b>${sumB.totalBPrin.toFixed(2)}</b> • ${statusB}`;
   },
 
-  // TÙY CHỌN 1: CHẤM ĐIỂM TIÊU CHÍ CHUNG (30 ĐIỂM) -> MỞ so 3_Bieu_mau_07_Bang_cham_chi_tiet_tieu_chi_chung
   async chooseOptionCommon30() {
     window.CommonCriteria.currentPeriodId = this.selectedPeriodId;
     const ccSel = document.getElementById("common-period-select");
@@ -365,7 +389,6 @@ window.App = {
     await this.openSubModal("common-modal");
   },
 
-  // TÙY CHỌN 2: CHẤM ĐIỂM KPI DANH MỤC CÔNG VIỆC (70 ĐIỂM) -> MỞ CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO (14 CỘT)
   async chooseOptionKpi70() {
     await window.ModalKPI.open(this.selectedPeriodId);
   },
@@ -439,7 +462,7 @@ window.App = {
       if (role === "admin") {
         deptFilterEl.classList.remove("hidden");
         const curDeptFilter = deptFilterEl.value || "ALL";
-        deptFilterEl.innerHTML = `<option value="ALL">🏫 Toàn trường (8 Tổ)</option>` +
+        deptFilterEl.innerHTML = `<option value="ALL">🏫 Toàn trường (${depts.length} Tổ)</option>` +
           depts.map(d => `<option value="${d.id}">${d.name}</option>`).join("");
         deptFilterEl.value = curDeptFilter;
         deptFilterEl.onchange = () => this.syncAllTargetDropdowns();
@@ -512,13 +535,6 @@ window.App = {
       body.innerHTML = `<p>Tệp đính kèm: <b>${name}</b></p><a class="btn btn-primary" href="${url}" download="${name}" target="_blank">⬇️ Mở / Tải xuống</a>`;
     }
     document.getElementById("preview-modal").classList.remove("hidden");
-  },
-
-  async resetDemoData() {
-    if (!confirm("Khôi phục lại toàn bộ dữ liệu mẫu ban đầu?")) return;
-    localStorage.removeItem("YKB_KPI_DB_V3");
-    if (window.LocalVault) await window.LocalVault.clearAll();
-    location.reload();
   },
 
   toast(msg, type = "") {
