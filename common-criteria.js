@@ -27,7 +27,7 @@ window.CommonCriteria = {
     { group: "A3", code: "3.c", title: "Chủ động đưa ra quyết định trong thẩm quyền, tiên phong nhiệm vụ mới", max: 1.0 }
   ],
 
-  currentPeriodId: "Q1_T9_10_11_2026",
+  currentPeriodId: null,
   data: {
     self: {}, dept: {}, principal: {},
     deptApproved: false, principalApproved: false,
@@ -36,9 +36,11 @@ window.CommonCriteria = {
   },
 
   init() {
+    this.currentPeriodId = this.currentPeriodId || window.APP_CONFIG.getCurrentQuarterInfo().periodId;
     const sel = document.getElementById("common-period-select");
     if (!sel) return;
     sel.innerHTML = window.APP_CONFIG.PERIODS.map(p => `<option value="${p.id}">${p.label}</option>`).join("");
+    sel.value = this.currentPeriodId;
     sel.addEventListener("change", (e) => {
       this.currentPeriodId = e.target.value;
       this.load();
@@ -47,6 +49,7 @@ window.CommonCriteria = {
 
   async load() {
     if (!window.App.targetUser) return;
+    this.currentPeriodId = this.currentPeriodId || window.APP_CONFIG.getCurrentQuarterInfo().periodId;
     this.data = await window.DataService.getCommonCriteria(window.App.targetUser.id, this.currentPeriodId);
     this.data.self = this.data.self || {};
     this.data.dept = this.data.dept || {};
@@ -246,7 +249,6 @@ window.CommonCriteria = {
         const canDept = isAdmin || (role === "dept_head" && !anyRowLocked);
         const canPrin = isAdmin;
 
-        // Giáo viên KHÔNG thấy nút Duyệt nào; nếu bị khóa mới hiện khóa xanh nhỏ, không khóa thì hiện bình thường
         const deptLockCtrl = (role === "dept_head" || isAdmin)
           ? `<button type="button" class="cc-lock-btn" title="${rowDeptLocked ? "Bấm để bỏ duyệt" : "Bấm để duyệt & khóa dòng này"}" onclick="CommonCriteria.toggleRowLock('${it.code}', 'dept')">${rowDeptLocked ? `<span class="green-lock-badge">🔒</span>` : "🔓"}</button>`
           : (rowDeptLocked ? `<span class="green-lock-badge" title="Tổ đã duyệt">🔒</span>` : "");
@@ -310,7 +312,6 @@ window.CommonCriteria = {
     const u = window.App.targetUser;
     const pLabel = window.APP_CONFIG.PERIODS.find(p => p.id === this.currentPeriodId)?.label || this.currentPeriodId;
 
-    // Giáo viên chỉ thấy trạng thái khóa xanh nếu bị khóa; không bị khóa thì hiện bình thường
     const statusPills = isReviewer
       ? `<div class="btn-group">
            ${deptApp ? `<span class="green-lock-pill">🔒 Tổ đã duyệt (${this.data.deptApprovedBy || "Tổ trưởng"})</span>` : `<span class="pill">⏳ Tổ chưa duyệt</span>`}
