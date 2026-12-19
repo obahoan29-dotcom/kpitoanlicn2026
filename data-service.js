@@ -18,14 +18,14 @@ window.DataService = {
     const KEY = "YKB_KPI_DB_V3";
     if (localStorage.getItem(KEY)) return;
     const db = {
-      settings: { topBannerUrl: "", coverPhotoUrl: "" },
-      departments: window.APP_CONFIG.DEPARTMENTS,
+      settings: { topBannerUrl: "", coverPhotoUrl: "", kpiHints: {} },
+      departments: JSON.parse(JSON.stringify(window.APP_CONFIG.DEPARTMENTS)),
       users: [
-        { id: "u_admin", username: "admin", passwordHash: "123456", fullName: "Quản trị viên Tối cao", birthYear: 1982, degree: "ThS", hsl: "4,68", role: "admin", isSupremeAdmin: true, permissionLabel: "Tối cao", departmentId: "TO_VP", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
-        { id: "u_ht", username: "thanhnc2026", passwordHash: "123456", fullName: "Nguyễn Chí Thanh", birthYear: 1976, degree: "ThS", hsl: "5,42", role: "admin", isPrincipal: true, permissionLabel: "Cao (Ban Giám hiệu)", departmentId: "BGH", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
-        { id: "u_hoan", username: "hoanpc2026", passwordHash: "123456", fullName: "Phạm Công Hoan", birthYear: 1984, degree: "Tiến sĩ (TS)", hsl: "4,68 (PC chức vụ 0,15)", role: "dept_head", permissionLabel: "Tổ Toán – Lý – CN (Quản lý tổ)", departmentId: "TO_TOAN_LY_CN", emulation: "CSTĐ", mustChangePassword: false, isActive: true, assignmentNote: "Tổ phó chuyên môn; dạy Toán các lớp 11A, 11C, 11E, 10P; dạy HĐTNHN lớp 11A, 11C; bồi dưỡng HSG Toán lớp 11." },
-        { id: "u_quyen", username: "quyenhtt2026", passwordHash: "123456", fullName: "Hà Thị Tố Quyên", birthYear: 1981, degree: "Thạc sĩ", hsl: "4,98", role: "dept_head", permissionLabel: "Tổ Toán – Lý – CN (Quản lý tổ)", departmentId: "TO_TOAN_LY_CN", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
-        { id: "u_nva", username: "anv2026", passwordHash: "123456", fullName: "Nguyễn Văn A", birthYear: 1985, degree: "Đại học", hsl: "4,00", role: "teacher", permissionLabel: "Tổ Toán – Lý – CN", departmentId: "TO_TOAN_LY_CN", emulation: "LĐTT", mustChangePassword: true, isActive: true, assignmentNote: "Dạy Vật lí 10A, 10B, 12A; chủ nhiệm 10A; bồi dưỡng HSG Vật lí 12." }
+        { id: "u_admin", username: "admin", passwordHash: "123456", fullName: "Quản trị viên Tối cao", jobTitle: "Giáo viên", birthYear: 1982, degree: "ThS", hsl: "4,68", role: "admin", isSupremeAdmin: true, permissionLabel: "Tối cao", departmentId: "TO_VP", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
+        { id: "u_ht", username: "thanhnc2026", passwordHash: "123456", fullName: "Nguyễn Chí Thanh", jobTitle: "Hiệu trưởng", birthYear: 1976, degree: "ThS", hsl: "5,42", role: "admin", isPrincipal: true, permissionLabel: "Cao (BGH)", departmentId: "BGH", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
+        { id: "u_hoan", username: "hoanpc2026", passwordHash: "123456", fullName: "Phạm Công Hoan", jobTitle: "Tổ phó", birthYear: 1984, degree: "Tiến sĩ (TS)", hsl: "4,68 (PC chức vụ 0,15)", role: "dept_head", permissionLabel: "Toán – Lý – CN (Quản lý tổ)", departmentId: "TO_TOAN_LY_CN", emulation: "CSTĐ", mustChangePassword: false, isActive: true, assignmentNote: "Tổ phó chuyên môn; dạy Toán các lớp 11A, 11C, 11E, 10P; dạy HĐTNHN lớp 11A, 11C; bồi dưỡng HSG Toán lớp 11." },
+        { id: "u_quyen", username: "quyenhtt2026", passwordHash: "123456", fullName: "Hà Thị Tố Quyên", jobTitle: "Tổ trưởng", birthYear: 1981, degree: "Thạc sĩ", hsl: "4,98", role: "dept_head", permissionLabel: "Toán – Lý – CN (Quản lý tổ)", departmentId: "TO_TOAN_LY_CN", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
+        { id: "u_nva", username: "anv2026", passwordHash: "123456", fullName: "Nguyễn Văn A", jobTitle: "Giáo viên", birthYear: 1985, degree: "Đại học", hsl: "4,00", role: "teacher", permissionLabel: "Thành viên Tổ", departmentId: "TO_TOAN_LY_CN", emulation: "LĐTT", mustChangePassword: true, isActive: true, assignmentNote: "Dạy Vật lí 10A, 10B, 12A; chủ nhiệm 10A; bồi dưỡng HSG Vật lí 12." }
       ],
       periodLocks: {},
       tasksByUser: {
@@ -44,7 +44,6 @@ window.DataService = {
   getLocalDB() { return JSON.parse(localStorage.getItem("YKB_KPI_DB_V3") || "{}"); },
   saveLocalDB(db) { localStorage.setItem("YKB_KPI_DB_V3", JSON.stringify(db)); },
 
-  // Bỏ dấu tiếng Việt & tự sinh tên đăng nhập: "Phạm Công Hoan" -> "hoanpc2026"
   removeAccents(str) {
     return String(str || "")
       .normalize("NFD")
@@ -63,8 +62,7 @@ window.DataService = {
     if (!parts.length) return "";
     const firstName = parts[parts.length - 1];
     const initials = parts.slice(0, -1).map(w => w[0]).join("");
-    const base = `${firstName}${initials}2026`;
-    let candidate = base;
+    let candidate = `${firstName}${initials}2026`;
     let suffix = 2;
     while (existingUsers.some(u => u.username.toLowerCase() === candidate)) {
       candidate = `${firstName}${initials}${suffix}2026`;
@@ -75,6 +73,57 @@ window.DataService = {
 
   generateRandomPin6() {
     return String(Math.floor(100000 + Math.random() * 900000));
+  },
+
+  verifyAdminPassword(inputPw) {
+    const db = this.getLocalDB();
+    const cur = window.App?.currentUser;
+    if (cur && cur.role === "admin" && cur.passwordHash === inputPw) return true;
+    const supreme = (db.users || []).find(u => u.username === "admin" || u.isSupremeAdmin);
+    return Boolean(supreme && supreme.passwordHash === inputPw);
+  },
+
+  async updateUser(userId, patch) {
+    const db = this.getLocalDB();
+    const idx = (db.users || []).findIndex(u => u.id === userId);
+    if (idx < 0) return null;
+    db.users[idx] = { ...db.users[idx], ...patch };
+    this.saveLocalDB(db);
+    return db.users[idx];
+  },
+
+  async deleteUser(userId) {
+    const db = this.getLocalDB();
+    db.users = (db.users || []).filter(u => u.id !== userId);
+    if (db.tasksByUser) delete db.tasksByUser[userId];
+    if (db.yearlyRemarks) delete db.yearlyRemarks[userId];
+    Object.keys(db.kpiSubmissions || {}).forEach(k => { if (k.startsWith(userId + "__")) delete db.kpiSubmissions[k]; });
+    Object.keys(db.commonCriteria || {}).forEach(k => { if (k.startsWith(userId + "__")) delete db.commonCriteria[k]; });
+    this.saveLocalDB(db);
+  },
+
+  async updateDepartment(deptId, patch) {
+    const db = this.getLocalDB();
+    db.departments = db.departments || JSON.parse(JSON.stringify(window.APP_CONFIG.DEPARTMENTS));
+    const idx = db.departments.findIndex(d => d.id === deptId);
+    if (idx >= 0) {
+      db.departments[idx] = { ...db.departments[idx], ...patch };
+      this.saveLocalDB(db);
+      return db.departments[idx];
+    }
+    return null;
+  },
+
+  async getKpiHints() {
+    const s = await this.getSettings();
+    return s.kpiHints || {};
+  },
+
+  async saveKpiHints(hintsMap) {
+    const db = this.getLocalDB();
+    db.settings = db.settings || {};
+    db.settings.kpiHints = hintsMap;
+    this.saveLocalDB(db);
   },
 
   async resetUserPasswordToDefault(userId) {
@@ -93,6 +142,10 @@ window.DataService = {
     const user = (db.users || []).find(u => u.username.toLowerCase() === cleanUser);
     if (!user || user.passwordHash !== password) throw new Error("Sai tên đăng nhập hoặc mật khẩu!");
     if (!user.isActive) throw new Error("Tài khoản đang bị tạm khóa!");
+    const dept = (db.departments || window.APP_CONFIG.DEPARTMENTS).find(d => d.id === user.departmentId);
+    if (dept?.locked && user.role !== "admin") {
+      throw new Error(`Tổ "${dept.name}" hiện đang bị Admin khóa!`);
+    }
     return user;
   },
 
