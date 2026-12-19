@@ -32,6 +32,7 @@ window.App = {
     window.ModalKPI.initDropdown();
     window.CommonCriteria.init();
     if (window.AdminPanel.bindForms) window.AdminPanel.bindForms();
+    if (window.AdminPanel.initViewKpiDropdown) window.AdminPanel.initViewKpiDropdown();
   },
 
   async applyVisuals() {
@@ -101,7 +102,6 @@ window.App = {
   async selectPortalDept(deptId) {
     const depts = await window.DataService.getDepartments();
     const dept = depts.find(d => d.id === deptId);
-    // Khi Tổ bị khóa -> chặn hẳn không cho bấm vào đăng nhập
     if (dept?.locked) {
       this.selectedDeptId = null;
       document.getElementById("dept-members-drawer").classList.add("hidden");
@@ -309,16 +309,18 @@ window.App = {
   },
 
   async enterMainFlow() {
-    document.getElementById("btn-kpi-admin").classList.toggle("hidden", this.currentUser.role !== "admin");
-    document.getElementById("btn-kpi-update-hints")?.classList.toggle("hidden", this.currentUser.role !== "admin");
-    const canApprove = this.currentUser.role === "admin" || this.currentUser.role === "dept_head";
+    const role = this.currentUser.role;
+    const canApprove = (role === "admin" || role === "dept_head");
+
+    document.getElementById("btn-kpi-admin").classList.toggle("hidden", role !== "admin");
+    document.getElementById("btn-kpi-update-hints")?.classList.toggle("hidden", role !== "admin");
     document.getElementById("btn-kpi-approval")?.classList.toggle("hidden", !canApprove);
-    document.getElementById("choice-btn-approval")?.classList.toggle("hidden", !canApprove);
-    document.getElementById("choice-btn-admin")?.classList.toggle("hidden", this.currentUser.role !== "admin");
+    document.getElementById("choice-btn-admin")?.classList.toggle("hidden", role !== "admin");
+    document.getElementById("choice-opt-approve")?.classList.toggle("hidden", !canApprove);
 
     await this.populateTargetUserDropdown();
 
-    if (this.openedViaAdminBtn && this.currentUser.role === "admin") {
+    if (this.openedViaAdminBtn && role === "admin") {
       await this.openSubModal("admin-modal");
       if (this.pendingAdminAddDeptId) {
         const dId = this.pendingAdminAddDeptId;
@@ -333,15 +335,31 @@ window.App = {
 
   async openChoiceModal() {
     const depts = await window.DataService.getDepartments();
+    const role = this.currentUser.role;
     const deptName = depts.find(d => d.id === this.currentUser.departmentId)?.name || "";
-    const roleDesc = this.currentUser.role === "admin"
+    const roleDesc = role === "admin"
       ? (this.currentUser.isPrincipal ? "Hiệu trưởng / BGH (Phê duyệt toàn trường)" : (this.currentUser.permissionLabel || "Admin Tối cao"))
-      : this.currentUser.role === "dept_head"
+      : role === "dept_head"
         ? `Tổ trưởng / Quản lý ${deptName} (Phê duyệt trong tổ)`
         : `${this.currentUser.jobTitle || "Giáo viên"} • ${deptName}`;
 
     document.getElementById("choice-user-badge").innerHTML =
       `👤 <b>${this.currentUser.fullName}</b> (${this.currentUser.username}) &nbsp;•&nbsp; <span style="color:#1d4ed8">${roleDesc}</span>`;
+
+    // Tùy chọn 3 cho Hiệu trưởng / Tổ trưởng / Admin
+    const opt3 = document.getElementById("choice-opt-approve");
+    if (opt3) {
+      const canApprove = (role === "admin" || role === "dept_head");
+      opt3.classList.toggle("hidden", !canApprove);
+      if (canApprove) {
+        document.getElementById("choice-opt-approve-title").innerText = (role === "admin")
+          ? "3. Duyệt KPI toàn trường"
+          : `3. Duyệt KPI Tổ (${deptName})`;
+        document.getElementById("choice-opt-approve-desc").innerText = (role === "admin")
+          ? "Mở bảng danh sách toàn trường để Duyệt / Bỏ duyệt tất cả hoặc từng giáo viên, bấm vào tên để xem chi tiết 30 - 70"
+          : `Mở bảng danh sách giáo viên thuộc Tổ ${deptName} để Duyệt / Bỏ duyệt, xem chi tiết 30 - 70`;
+      }
+    }
 
     const sel = document.getElementById("choice-period-select");
     if (sel) sel.value = this.selectedPeriodId;
@@ -361,9 +379,9 @@ window.App = {
     const aSelf = window.YearlySummary.calcCommonTotal(cc, "self", "self", "self");
     const aDept = window.YearlySummary.calcCommonTotal(cc, "dept", "dept", "dept");
     const statusA = cc.principalApproved
-      ? "✅ Hiệu trưởng đã duyệt"
+      ? "🔒 HT đã duyệt"
       : cc.deptApproved
-        ? "✅ Tổ đã duyệt (GV khóa sửa)"
+        ? "🔒 Tổ đã duyệt"
         : "⏳ Chưa duyệt";
 
     const badgeA = document.getElementById("choice-score-a");
@@ -373,13 +391,28 @@ window.App = {
     const kpiData = await window.DataService.getPeriodKPI(this.targetUser.id, pid);
     const sumB = window.KPICalculator.summarizePeriod(tasks, kpiData.entries || {});
     const statusB = kpiData.principalApproved
-      ? "✅ HT đã duyệt"
+      ? "🔒 HT đã duyệt"
       : kpiData.deptApproved
-        ? "✅ Tổ đã duyệt"
+        ? "🔒 Tổ đã duyệt"
         : "⏳ Đang tự chấm";
 
     const badgeB = document.getElementById("choice-score-b");
     if (badgeB) badgeB.innerHTML = `${tasks.length} đầu việc • Tự: <b>${sumB.totalB.toFixed(2)}/70</b> | Tổ: <b>${sumB.totalBDept.toFixed(2)}</b> | HT: <b>${sumB.totalBPrin.toFixed(2)}</b> • ${statusB}`;
+
+    // Cập nhật tiến độ cho Tùy chọn 3
+    const apvBadge = document.getElementById("choice-approve-badge");
+    if (apvBadge && this.currentUser && (this.currentUser.role === "admin" || this.currentUser.role === "dept_head")) {
+      const users = await window.DataService.getUsers();
+      const scopeUsers = this.currentUser.role === "admin" ? users : users.filter(u => u.departmentId === this.currentUser.departmentId);
+      let done = 0;
+      for (const u of scopeUsers) {
+        const c = await window.DataService.getCommonCriteria(u.id, pid);
+        const k = await window.DataService.getPeriodKPI(u.id, pid);
+        const ok = (this.currentUser.role === "admin") ? (c.principalApproved || k.principalApproved) : (c.deptApproved || k.deptApproved);
+        if (ok) done++;
+      }
+      apvBadge.innerHTML = `Đã duyệt: <b>${done}/${scopeUsers.length}</b> thành viên trong kỳ này`;
+    }
   },
 
   async chooseOptionCommon30() {
@@ -391,6 +424,18 @@ window.App = {
 
   async chooseOptionKpi70() {
     await window.ModalKPI.open(this.selectedPeriodId);
+  },
+
+  // TÙY CHỌN 3: DUYỆT KPI TOÀN TRƯỜNG (HOẶC TỔ)
+  async chooseOptionApprove(customDeptId = null) {
+    if (!this.currentUser) return;
+    window.ApprovalDashboard.filterPeriodId = this.selectedPeriodId;
+    if (this.currentUser.role === "admin") {
+      window.ApprovalDashboard.filterDeptId = customDeptId || "ALL";
+    } else {
+      window.ApprovalDashboard.filterDeptId = this.currentUser.departmentId;
+    }
+    await this.openSubModal("approval-modal");
   },
 
   closeCommonModal() {
@@ -408,11 +453,6 @@ window.App = {
     if (this.currentUser && document.getElementById("choice-modal").classList.contains("hidden")) {
       this.openChoiceModal();
     }
-  },
-
-  async openKpiFromAdmin() {
-    this.closeModal("admin-modal");
-    await window.ModalKPI.open(this.selectedPeriodId);
   },
 
   logoutToPortal() {
