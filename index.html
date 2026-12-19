@@ -135,7 +135,7 @@
       </div>
 
       <div id="choice-reviewer-bar" class="choice-reviewer-bar hidden">
-        <span style="font-weight:700;color:#1e3a8a">🔎 Chọn hồ sơ duyệt / chấm:</span>
+        <span style="font-weight:700;color:#1e3a8a">🔎 Hồ sơ đang xem:</span>
         <select id="choice-dept-filter" class="select-compact hidden"></select>
         <select id="choice-target-select" class="select-compact" style="flex:1;min-width:220px"></select>
       </div>
@@ -145,7 +145,7 @@
           <div class="choice-opt-num">1</div>
           <div class="choice-opt-body">
             <div class="choice-opt-title">1. Chấm điểm tiêu chí chung (30 điểm)</div>
-            <div class="choice-opt-desc">Mở modal <b>CHẤM ĐIỂM TIÊU CHÍ CHUNG 30 ĐIỂM</b> (Biểu mẫu 07 • Tự chấm • Tổ duyệt • Hiệu trưởng duyệt)</div>
+            <div class="choice-opt-desc">Mở modal <b>CHẤM ĐIỂM TIÊU CHÍ CHUNG 30 ĐIỂM</b> (Biểu mẫu 07)</div>
             <div id="choice-score-a" class="choice-opt-badge">Đang tải điểm A...</div>
           </div>
           <div class="choice-opt-arrow">➜</div>
@@ -155,8 +155,19 @@
           <div class="choice-opt-num">2</div>
           <div class="choice-opt-body">
             <div class="choice-opt-title">2. Chấm điểm KPI Danh mục công việc (70 điểm)</div>
-            <div class="choice-opt-desc">Mở modal <b>CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO</b> (Upload File mẫu 02 • Bảng 16 cột • Phân số dọc)</div>
+            <div class="choice-opt-desc">Mở modal <b>CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO</b> (Upload File mẫu 02 • Bảng 16 cột)</div>
             <div id="choice-score-b" class="choice-opt-badge">Đang tải điểm B...</div>
+          </div>
+          <div class="choice-opt-arrow">➜</div>
+        </button>
+
+        <!-- TÙY CHỌN THỨ 3 (CHỈ HIỆN VỚI HIỆU TRƯỞNG / TỔ TRƯỞNG / ADMIN) -->
+        <button type="button" id="choice-opt-approve" class="choice-option-card choice-card-amber hidden" onclick="App.chooseOptionApprove()">
+          <div class="choice-opt-num">3</div>
+          <div class="choice-opt-body">
+            <div id="choice-opt-approve-title" class="choice-opt-title">3. Duyệt KPI toàn trường</div>
+            <div id="choice-opt-approve-desc" class="choice-opt-desc">Mở bảng danh sách để Duyệt / Bỏ duyệt tất cả hoặc từng giáo viên, xem chi tiết 30 - 70</div>
+            <div id="choice-approve-badge" class="choice-opt-badge">Đang tải tiến độ duyệt...</div>
           </div>
           <div class="choice-opt-arrow">➜</div>
         </button>
@@ -164,7 +175,6 @@
 
       <div class="choice-footer-actions">
         <button class="btn btn-glass-cyan btn-sm" onclick="App.openSubModal('yearly-modal')">📊 Tổng hợp năm &amp; Xếp loại NĐ 233</button>
-        <button id="choice-btn-approval" class="btn btn-glass-emerald btn-sm hidden" onclick="App.openSubModal('approval-modal')">✅ Bảng Phê duyệt Tổ / Toàn trường</button>
         <button id="choice-btn-admin" class="btn btn-glass-amber btn-sm hidden" onclick="App.openSubModal('admin-modal')">👑 Quản trị Tối cao</button>
         <button class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openExportMenu()">📥 Xuất Word / Hàng loạt ZIP</button>
       </div>
@@ -173,7 +183,6 @@
 
   <!-- MODAL PHẦN 2: CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO (100% MÀN HÌNH, CỠ CHỮ 80%) -->
   <div id="kpi-modal" class="workspace-fullscreen hidden" style="z-index:120">
-    <!-- THANH TOP THU GỌN CÂN ĐỐI 2 HÀNG SẮC NÉT -->
     <div class="ws-toolbar-rich ws-toolbar-compact">
       <div class="ws-top-row">
         <div class="ws-brand">
@@ -224,7 +233,7 @@
         <div class="ws-actions-right">
           <button class="btn btn-glass-cyan btn-xs" onclick="App.openSubModal('common-modal')">📋 30 điểm</button>
           <button class="btn btn-glass-cyan btn-xs" onclick="App.openSubModal('yearly-modal')">📊 Tổng hợp năm</button>
-          <button id="btn-kpi-approval" class="btn btn-glass-emerald btn-xs hidden" onclick="App.openSubModal('approval-modal')">✅ Duyệt</button>
+          <button id="btn-kpi-approval" class="btn btn-glass-emerald btn-xs hidden" onclick="App.chooseOptionApprove()">✅ Duyệt</button>
           <button id="btn-kpi-admin" class="btn btn-glass-dark btn-xs hidden" onclick="App.openSubModal('admin-modal')">👑 Admin</button>
           <button class="btn btn-glass-slate btn-xs" onclick="App.openChangePw()">🔑 Đổi MK</button>
           <button class="btn btn-glass-amber btn-xs" onclick="ModalKPI.toggleGuidePane()">📖 HD / PDF</button>
@@ -233,11 +242,9 @@
       </div>
     </div>
 
-    <!-- ĐẶT MENU DROPDOWN NGOÀI TOOLBAR ĐỂ NỔI TRÊN LỚP TRÊN CÙNG (KHÔNG BAO GIỜ BỊ ĐÈ DƯỚI TIÊU ĐỀ) -->
     <div id="kpi-period-dropdown" class="dropdown-menu hidden"></div>
     <div id="col-toggle-menu" class="dropdown-menu hidden" style="min-width:255px"></div>
 
-    <!-- NỬA TRÊN: XEM FILE 8 / PDF TRỰC TIẾP -->
     <div id="kpi-guide-pane" class="guide-split-top hidden">
       <div class="guide-toolbar">
         <div class="btn-group">
@@ -252,7 +259,6 @@
 
     <div id="kpi-modal-axis-bar" class="axis-badges" style="padding:5px 12px 2px;margin-bottom:0"></div>
 
-    <!-- BẢNG 16 CỘT CỠ CHỮ 80% -->
     <div class="ws-body" style="padding-top:4px">
       <div class="table-scroll" style="height:100%">
         <table class="kpi-table kpi-16-fit kpi-table-80" id="kpi-14-table">
@@ -337,16 +343,16 @@
     <div class="ws-body"><div class="tab-panel" id="yearly-summary-container"></div></div>
   </div>
 
-  <!-- MODAL BẢNG PHÊ DUYỆT TỔ / TOÀN TRƯỜNG -->
+  <!-- MODAL DANH SÁCH DUYỆT KPI: TOÀN TRƯỜNG / TỔ ... -->
   <div id="approval-modal" class="workspace-fullscreen hidden" style="z-index:132">
     <div class="ws-toolbar-rich">
       <div class="ws-top-row">
         <div class="ws-brand">
           <button class="btn btn-glass-slate btn-sm" onclick="App.closeModal('approval-modal')">⬅️ Back</button>
-          <b id="approval-modal-title">✅ Bảng Theo dõi &amp; Phê duyệt KPI</b>
+          <b id="approval-modal-title" style="font-size:1.1rem">TOÀN TRƯỜNG</b>
         </div>
         <div class="btn-group">
-          <button class="btn btn-glass-emerald btn-sm" onclick="ApprovalDashboard.render()">🔄 Làm mới bảng duyệt</button>
+          <button class="btn btn-glass-emerald btn-sm" onclick="ApprovalDashboard.render()">🔄 Làm mới</button>
           <button id="apv-batch-zip-btn" class="btn btn-glass-amber btn-sm" onclick="ApprovalDashboard.exportCurrentFilterZip()">📦 Xuất ZIP Word hàng loạt</button>
           <button class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.exportSchoolExcel()">📊 Xuất Excel Danh sách</button>
         </div>
@@ -355,7 +361,7 @@
     <div class="ws-body"><div class="tab-panel" id="approval-dashboard-container"></div></div>
   </div>
 
-  <!-- MODAL ADMIN TỐI CAO -->
+  <!-- MODAL ADMIN TỐI CAO (ĐÃ BỎ "Duyệt toàn trường" & "Vào bảng KPI 16 cột", THÊM "Xem KPI toàn trường/tổ ▾") -->
   <div id="admin-modal" class="workspace-fullscreen hidden" style="z-index:135">
     <div class="ws-toolbar-rich">
       <div class="ws-top-row">
@@ -364,14 +370,14 @@
           <b>👑 Quản trị viên Tối cao — Trường THPT Yên Khánh B</b>
         </div>
         <div class="btn-group">
-          <button class="btn btn-glass-emerald btn-sm" onclick="App.openSubModal('approval-modal')">✅ Duyệt Toàn trường</button>
-          <button class="btn btn-glass-blue btn-sm" onclick="App.openKpiFromAdmin()">📝 Vào Bảng KPI 16 cột</button>
+          <button id="btn-admin-view-kpi" class="btn btn-glass-emerald btn-sm">👁️ Xem KPI toàn trường / tổ ▾</button>
           <button class="btn btn-glass-amber btn-sm" onclick="ExportWordND233.exportBatchZip('school')">📦 Xuất ZIP Toàn trường</button>
           <button class="btn btn-glass-rose btn-sm" onclick="AdminPanel.requestResetDemo()">🔄 Khôi phục mẫu ban đầu</button>
           <button class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả</button>
         </div>
       </div>
     </div>
+    <div id="admin-view-kpi-menu" class="dropdown-menu hidden" style="min-width:260px"></div>
     <div class="ws-body"><div class="tab-panel" id="admin-panel-container"></div></div>
   </div>
 
