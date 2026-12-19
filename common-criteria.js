@@ -28,7 +28,12 @@ window.CommonCriteria = {
   ],
 
   currentPeriodId: "Q1_T9_10_11_2026",
-  data: { self: {}, dept: {}, principal: {}, deptApproved: false, principalApproved: false, reason: "" },
+  data: {
+    self: {}, dept: {}, principal: {},
+    deptApproved: false, principalApproved: false,
+    deptRowLocks: {}, prinRowLocks: {},
+    reason: ""
+  },
 
   init() {
     const sel = document.getElementById("common-period-select");
@@ -46,17 +51,34 @@ window.CommonCriteria = {
     this.data.self = this.data.self || {};
     this.data.dept = this.data.dept || {};
     this.data.principal = this.data.principal || {};
+    this.data.deptRowLocks = this.data.deptRowLocks || {};
+    this.data.prinRowLocks = this.data.prinRowLocks || {};
     const sel = document.getElementById("common-period-select");
     if (sel) sel.value = this.currentPeriodId;
     this.render();
   },
 
+  isRowDeptLocked(code) {
+    return Boolean(this.data.deptApproved || (this.data.deptRowLocks && this.data.deptRowLocks[code]));
+  },
+
+  isRowPrinLocked(code) {
+    return Boolean(this.data.principalApproved || (this.data.prinRowLocks && this.data.prinRowLocks[code]));
+  },
+
   fillMaxSelf() {
     const role = window.App.currentUser.role;
-    const isTeacherLocked = (this.data.deptApproved || this.data.principalApproved) && role !== "admin";
-    if (isTeacherLocked) return window.App.toast("Tổ trưởng đã duyệt, giáo viên không thể sửa mục Tự chấm!", "error");
-    this.ITEMS.forEach(it => { this.data.self[it.code] = it.max; });
+    const isAdmin = (role === "admin");
+    let skipped = 0;
+    this.ITEMS.forEach(it => {
+      if (!isAdmin && (this.isRowDeptLocked(it.code) || this.isRowPrinLocked(it.code))) {
+        skipped++;
+        return;
+      }
+      this.data.self[it.code] = it.max;
+    });
     this.render();
+    if (skipped > 0) window.App.toast(`Đã điền tối đa các dòng đang mở (bỏ qua ${skipped} dòng đã khóa 🔒).`, "");
   },
 
   getVal(col, code, max) {
@@ -112,6 +134,43 @@ window.CommonCriteria = {
     this.data.reason = document.getElementById("cc-reason")?.value || "";
   },
 
+  // KHÓA / MỞ KHÓA TỪNG HÀNG Ở CỘT TỔ HOẶC CỘT HIỆU TRƯỞNG
+  async toggleRowLock(code, level) {
+    const role = window.App.currentUser.role;
+    if (level === "dept" && role !== "dept_head" && role !== "admin") return;
+    if (level === "principal" && role !== "admin") return;
+    if (level === "dept" && this.isRowPrinLocked(code) && role !== "admin") {
+      return window.App.toast("Dòng này Hiệu trưởng đã khóa, Tổ không thể mở!", "error");
+    }
+
+    this.collectInputs();
+    this.data.deptRowLocks = this.data.deptRowLocks || {};
+    this.data.prinRowLocks = this.data.prinRowLocks || {};
+
+    if (level === "dept") {
+      const curLocked = this.isRowDeptLocked(code);
+      if (curLocked && this.data.deptApproved) {
+        // Mở riêng dòng này từ trạng thái khóa cả cột
+        this.data.deptApproved = false;
+        this.ITEMS.forEach(it => { this.data.deptRowLocks[it.code] = (it.code !== code); });
+      } else {
+        this.data.deptRowLocks[code] = !curLocked;
+      }
+    } else {
+      const curLocked = this.isRowPrinLocked(code);
+      if (curLocked && this.data.principalApproved) {
+        this.data.principalApproved = false;
+        this.ITEMS.forEach(it => { this.data.prinRowLocks[it.code] = (it.code !== code); });
+      } else {
+        this.data.prinRowLocks[code] = !curLocked;
+      }
+    }
+
+    await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
+    this.render();
+    window.App.refreshChoiceScores();
+  },
+
   async toggleDeptApproval() {
     const role = window.App.currentUser.role;
     if (role !== "dept_head" && role !== "admin") return;
@@ -128,11 +187,13 @@ window.CommonCriteria = {
     this.data.deptApproved = nextState;
     this.data.deptApprovedBy = nextState ? window.App.currentUser.fullName : "";
     this.data.deptApprovedAt = nextState ? new Date().toISOString() : "";
+    this.data.deptRowLocks = {};
+    this.ITEMS.forEach(it => { this.data.deptRowLocks[it.code] = nextState; });
 
     await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
     this.render();
     window.App.refreshChoiceScores();
-    window.App.toast(nextState ? "✅ Tổ đã duyệt (Hiện tích xanh từng ô & khóa GV sửa)!" : "🔓 Đã mở khóa cột Tổ!", "success");
+    window.App.toast(nextState ? "🔒 Tổ đã duyệt & khóa cột Tổ!" : "🔓 Đã mở khóa cột Tổ (mất ổ khóa)!", "success");
   },
 
   async togglePrincipalApproval() {
@@ -148,26 +209,21 @@ window.CommonCriteria = {
     this.data.principalApproved = nextState;
     this.data.principalApprovedBy = nextState ? window.App.currentUser.fullName : "";
     this.data.principalApprovedAt = nextState ? new Date().toISOString() : "";
+    this.data.prinRowLocks = {};
+    this.ITEMS.forEach(it => { this.data.prinRowLocks[it.code] = nextState; });
 
     await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
     this.render();
     window.App.refreshChoiceScores();
-    window.App.toast(nextState ? "✅ Hiệu trưởng đã duyệt!" : "🔓 Đã mở khóa cột Hiệu trưởng!", "success");
+    window.App.toast(nextState ? "🔒 Hiệu trưởng đã duyệt & khóa!" : "🔓 Đã mở khóa cột Hiệu trưởng (mất ổ khóa)!", "success");
   },
 
   render() {
     const role = window.App.currentUser.role;
+    const isAdmin = (role === "admin");
     const isSelf = window.App.currentUser.id === window.App.targetUser.id;
     const deptApp = Boolean(this.data.deptApproved);
     const prinApp = Boolean(this.data.principalApproved);
-
-    // Khi Tổ đã duyệt hoặc Hiệu trưởng đã duyệt -> Giáo viên không có quyền sửa
-    const canSelf = (isSelf && !deptApp && !prinApp) || role === "admin";
-    const canDept = (role === "dept_head" && !deptApp && !prinApp) || (role === "admin" && !prinApp);
-    const canPrin = role === "admin";
-
-    const fillBtn = document.getElementById("btn-cc-fillmax");
-    if (fillBtn) fillBtn.disabled = !canSelf;
 
     const groups = [
       { id: "A1", label: "Cộng nhóm 1 (Tiêu chí chính trị, đạo đức, lối sống, kỷ luật)", max: 10 },
@@ -183,26 +239,42 @@ window.CommonCriteria = {
         const d = this.getVal("dept", it.code, it.max);
         const p = this.getVal("principal", it.code, it.max);
 
+        const rowDeptLocked = this.isRowDeptLocked(it.code);
+        const rowPrinLocked = this.isRowPrinLocked(it.code);
+
+        // Admin Tối cao được làm mọi quyền tùy ý (không bao giờ bị disable)
+        const canSelf = isAdmin || (isSelf && !rowDeptLocked && !rowPrinLocked);
+        const canDept = isAdmin || (role === "dept_head" && !rowDeptLocked && !rowPrinLocked);
+        const canPrin = isAdmin;
+
+        const deptLockCtrl = (role === "dept_head" || isAdmin)
+          ? `<button type="button" class="cc-lock-btn" title="${rowDeptLocked ? "Bấm để mở khóa" : "Bấm để duyệt & khóa dòng này"}" onclick="CommonCriteria.toggleRowLock('${it.code}', 'dept')">${rowDeptLocked ? "✅🔒" : "🔓"}</button>`
+          : (rowDeptLocked ? `<span class="cc-check-badge" title="Tổ đã duyệt & khóa">✅🔒</span>` : "");
+
+        const prinLockCtrl = isAdmin
+          ? `<button type="button" class="cc-lock-btn" title="${rowPrinLocked ? "Bấm để mở khóa" : "Bấm để HT duyệt & khóa dòng này"}" onclick="CommonCriteria.toggleRowLock('${it.code}', 'principal')">${rowPrinLocked ? "✅🔒" : "🔓"}</button>`
+          : (rowPrinLocked ? `<span class="cc-check-badge" title="Hiệu trưởng đã duyệt & khóa">✅🔒</span>` : "");
+
         rowsHtml += `
           <tr>
             <td class="text-center"><b>${it.code}</b></td>
             <td>${it.title}</td>
             <td class="text-center"><b>${it.max.toFixed(2)}</b></td>
             <td class="cc-score-td">
-              <div class="cc-cell-wrap">
+              <div class="cc-cell-wrap ${(rowDeptLocked || rowPrinLocked) && !isAdmin ? "cc-locked-self" : ""}">
                 <input type="number" step="0.25" min="0" max="${it.max}" class="cc-full-inp" data-col="self" data-code="${it.code}" value="${s.toFixed(2)}" ${canSelf ? "" : "disabled"} oninput="CommonCriteria.onCellInput(this)" />
               </div>
             </td>
             <td class="cc-score-td">
-              <div class="cc-cell-wrap ${deptApp ? "cc-approved-cell" : ""}">
+              <div class="cc-cell-wrap ${rowDeptLocked ? "cc-approved-cell" : ""}">
                 <input type="number" step="0.25" min="0" max="${it.max}" class="cc-full-inp" data-col="dept" data-code="${it.code}" value="${d.toFixed(2)}" ${canDept ? "" : "disabled"} oninput="CommonCriteria.onCellInput(this)" />
-                ${deptApp ? `<span class="cc-check-badge" title="Tổ đã duyệt">✅</span>` : ""}
+                ${deptLockCtrl}
               </div>
             </td>
             <td class="cc-score-td">
-              <div class="cc-cell-wrap ${prinApp ? "cc-approved-cell" : ""}">
+              <div class="cc-cell-wrap ${rowPrinLocked ? "cc-approved-cell" : ""}">
                 <input type="number" step="0.25" min="0" max="${it.max}" class="cc-full-inp" data-col="principal" data-code="${it.code}" value="${p.toFixed(2)}" ${canPrin ? "" : "disabled"} oninput="CommonCriteria.onCellInput(this)" />
-                ${prinApp ? `<span class="cc-check-badge" title="Hiệu trưởng đã duyệt">✅</span>` : ""}
+                ${prinLockCtrl}
               </div>
             </td>
           </tr>`;
@@ -214,8 +286,8 @@ window.CommonCriteria = {
           <td>${grp.label}</td>
           <td class="text-center">${grp.max.toFixed(2)}</td>
           <td class="text-center" id="cc-sum-${grp.id}-self">${this.sumGroup("self", grp.id).toFixed(2)}</td>
-          <td class="text-center" id="cc-sum-${grp.id}-dept">${this.sumGroup("dept", grp.id).toFixed(2)} ${deptApp ? "✅" : ""}</td>
-          <td class="text-center" id="cc-sum-${grp.id}-principal">${this.sumGroup("principal", grp.id).toFixed(2)} ${prinApp ? "✅" : ""}</td>
+          <td class="text-center" id="cc-sum-${grp.id}-dept">${this.sumGroup("dept", grp.id).toFixed(2)} ${deptApp ? "✅🔒" : ""}</td>
+          <td class="text-center" id="cc-sum-${grp.id}-principal">${this.sumGroup("principal", grp.id).toFixed(2)} ${prinApp ? "✅🔒" : ""}</td>
         </tr>`;
     });
 
@@ -223,11 +295,11 @@ window.CommonCriteria = {
     const totalDept = this.sumGroup("dept", "A1") + this.sumGroup("dept", "A2") + this.sumGroup("dept", "A3");
     const totalPrin = this.sumGroup("principal", "A1") + this.sumGroup("principal", "A2") + this.sumGroup("principal", "A3");
 
-    const deptApproveBtn = (role === "dept_head" || role === "admin")
-      ? `<div style="margin-top:4px"><button type="button" class="btn btn-xs ${deptApp ? "btn-outline" : "btn-success"}" onclick="CommonCriteria.toggleDeptApproval()">${deptApp ? "🔓 Đã duyệt (Mở khóa)" : "✅ Duyệt (Tổ)"}</button></div>`
+    const deptApproveBtn = (role === "dept_head" || isAdmin)
+      ? `<div style="margin-top:4px"><button type="button" class="btn btn-xs ${deptApp ? "btn-outline" : "btn-success"}" onclick="CommonCriteria.toggleDeptApproval()">${deptApp ? "🔓 Mở khóa cột Tổ" : "🔒 Duyệt & Khóa (Tổ)"}</button></div>`
       : "";
-    const prinApproveBtn = (role === "admin")
-      ? `<div style="margin-top:4px"><button type="button" class="btn btn-xs ${prinApp ? "btn-outline" : "btn-success"}" onclick="CommonCriteria.togglePrincipalApproval()">${prinApp ? "🔓 Đã duyệt (Mở khóa)" : "✅ Duyệt (Hiệu trưởng)"}</button></div>`
+    const prinApproveBtn = isAdmin
+      ? `<div style="margin-top:4px"><button type="button" class="btn btn-xs ${prinApp ? "btn-outline" : "btn-success"}" onclick="CommonCriteria.togglePrincipalApproval()">${prinApp ? "🔓 Mở khóa (HT)" : "🔒 Duyệt & Khóa (HT)"}</button></div>`
       : "";
 
     const u = window.App.targetUser;
@@ -240,8 +312,8 @@ window.CommonCriteria = {
           <span class="muted">Họ và tên: <b>${u.fullName}</b> (${u.jobTitle || "Giáo viên"}) • Kỳ: <b>${pLabel}</b></span>
         </div>
         <div class="btn-group">
-          ${deptApp ? `<span class="pill pill-open">✅ Tổ đã duyệt (${this.data.deptApprovedBy || "Tổ trưởng"})</span>` : `<span class="pill">⏳ Tổ chưa duyệt</span>`}
-          ${prinApp ? `<span class="pill pill-open">✅ Hiệu trưởng đã duyệt</span>` : `<span class="pill">⏳ Hiệu trưởng chưa duyệt</span>`}
+          ${deptApp ? `<span class="pill pill-open">🔒 Tổ đã duyệt (${this.data.deptApprovedBy || "Tổ trưởng"})</span>` : `<span class="pill">🔓 Tổ đang mở</span>`}
+          ${prinApp ? `<span class="pill pill-open">🔒 Hiệu trưởng đã duyệt</span>` : `<span class="pill">🔓 Hiệu trưởng đang mở</span>`}
         </div>
       </div>
 
@@ -259,8 +331,8 @@ window.CommonCriteria = {
               <th>Tiêu chí (Đầy đủ nội dung Biểu mẫu 07)</th>
               <th style="width:82px">Tối đa</th>
               <th style="width:120px">Tự chấm</th>
-              <th style="width:165px">Tổ (Đơn vị cấu thành)${deptApproveBtn}</th>
-              <th style="width:165px">Hiệu trưởng${prinApproveBtn}</th>
+              <th style="width:175px">Tổ (Đơn vị cấu thành)${deptApproveBtn}</th>
+              <th style="width:175px">Hiệu trưởng${prinApproveBtn}</th>
             </tr>
           </thead>
           <tbody>
@@ -270,8 +342,8 @@ window.CommonCriteria = {
               <td>TỔNG ĐIỂM TIÊU CHÍ CHUNG (Chuyển vào Biểu mẫu 01, 03, 04)</td>
               <td class="text-center">30.00</td>
               <td class="text-center" id="cc-total-self">${totalSelf.toFixed(2)}</td>
-              <td class="text-center" id="cc-total-dept">${totalDept.toFixed(2)} ${deptApp ? "✅" : ""}</td>
-              <td class="text-center" id="cc-total-principal">${totalPrin.toFixed(2)} ${prinApp ? "✅" : ""}</td>
+              <td class="text-center" id="cc-total-dept">${totalDept.toFixed(2)} ${deptApp ? "✅🔒" : ""}</td>
+              <td class="text-center" id="cc-total-principal">${totalPrin.toFixed(2)} ${prinApp ? "✅🔒" : ""}</td>
             </tr>
           </tbody>
         </table>
@@ -279,16 +351,11 @@ window.CommonCriteria = {
 
       <div style="margin-top:10px">
         <label><b>Căn cứ giải trình khi chấm dưới mức cao nhất:</b></label>
-        <textarea id="cc-reason" rows="2" style="width:100%;margin-top:4px" ${canSelf || canDept || canPrin ? "" : "disabled"}>${this.data.reason || ""}</textarea>
+        <textarea id="cc-reason" rows="2" style="width:100%;margin-top:4px">${this.data.reason || ""}</textarea>
       </div>`;
   },
 
   async save() {
-    const role = window.App.currentUser.role;
-    const isSelf = window.App.currentUser.id === window.App.targetUser.id;
-    if ((this.data.deptApproved || this.data.principalApproved) && role === "teacher" && isSelf) {
-      return window.App.toast("Tổ trưởng đã duyệt, giáo viên không thể lưu đè!", "error");
-    }
     this.collectInputs();
     await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
     this.render();
