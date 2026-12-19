@@ -5,7 +5,6 @@ window.ModalKPI = {
   adminHints: {},
   periodMeta: { deptApproved: false, principalApproved: false },
   isLocked: false,
-  ratioTarget: null,
   // Mặc định mở ra tự động ẩn cột 2 (Trục), 5 (SP đầu ra), 7 (SL/CL/Tiến độ) và 9 (Kết quả & căn cứ chấm)
   hiddenCols: new Set([2, 5, 7, 9]),
   guideOpen: false,
@@ -20,9 +19,9 @@ window.ModalKPI = {
     { idx: 6, label: "Số lượng, ĐVT" },
     { idx: 7, label: "SL, CL, Tiến độ" },
     { idx: 8, label: "Điểm giao" },
-    { idx: 9, label: "Kết quả & căn cứ chấm" },
+    { idx: 9, label: "Kết quả & căn cứ chấm (Gộp C10)" },
     { idx: 10, label: "Phân loại kết quả (Gợi ý)" },
-    { idx: 11, label: "Mức chấm (Chi tiết)" },
+    { idx: 11, label: "Mức chấm (Chi tiết phân số)" },
     { idx: 12, label: "Mức chấm (%)" },
     { idx: 13, label: "Đóng góp KPI" },
     { idx: 14, label: "KPI tổng hợp" },
@@ -41,9 +40,10 @@ window.ModalKPI = {
     const menu = document.getElementById("kpi-period-dropdown");
     btn?.addEventListener("click", async (e) => {
       e.stopPropagation();
+      document.getElementById("col-toggle-menu")?.classList.add("hidden");
       await this.renderDropdownMenu();
       const rect = btn.getBoundingClientRect();
-      menu.style.left = rect.left + "px";
+      menu.style.left = Math.min(rect.left, window.innerWidth - 330) + "px";
       menu.style.top = (rect.bottom + 4) + "px";
       menu.classList.toggle("hidden");
     });
@@ -52,9 +52,10 @@ window.ModalKPI = {
     const colMenu = document.getElementById("col-toggle-menu");
     colBtn?.addEventListener("click", (e) => {
       e.stopPropagation();
+      document.getElementById("kpi-period-dropdown")?.classList.add("hidden");
       this.renderColToggleMenu();
       const rect = colBtn.getBoundingClientRect();
-      colMenu.style.left = rect.left + "px";
+      colMenu.style.left = Math.min(rect.left, window.innerWidth - 275) + "px";
       colMenu.style.top = (rect.bottom + 4) + "px";
       colMenu.classList.toggle("hidden");
     });
@@ -62,10 +63,6 @@ window.ModalKPI = {
     document.addEventListener("click", (e) => {
       if (menu && !menu.contains(e.target) && e.target !== btn) menu.classList.add("hidden");
       if (colMenu && !colMenu.contains(e.target) && e.target !== colBtn) colMenu.classList.add("hidden");
-    });
-
-    ["ratio-done", "ratio-total", "ratio-base"].forEach(id => {
-      document.getElementById(id)?.addEventListener("input", () => this.updateRatioPreview());
     });
 
     this.initColumnResizers();
@@ -94,6 +91,7 @@ window.ModalKPI = {
       const hide = this.hiddenCols.has(c);
       table.querySelectorAll(`[data-col="${c}"]`).forEach(el => el.classList.toggle("col-hidden", hide));
     }
+    setTimeout(() => this.autoGrowAll(), 20);
   },
 
   initColumnResizers() {
@@ -159,6 +157,7 @@ window.ModalKPI = {
 
   async open(periodId) {
     document.getElementById("kpi-period-dropdown")?.classList.add("hidden");
+    document.getElementById("col-toggle-menu")?.classList.add("hidden");
     this.currentPeriodId = periodId || this.currentPeriodId || window.APP_CONFIG.PERIODS[0].id;
     const periodObj = window.APP_CONFIG.PERIODS.find(p => p.id === this.currentPeriodId) || window.APP_CONFIG.PERIODS[0];
     const targetUser = window.App.targetUser;
@@ -190,7 +189,7 @@ window.ModalKPI = {
     this.renderTable();
     this.applyColumnVisibility();
     document.getElementById("kpi-modal").classList.remove("hidden");
-    setTimeout(() => this.autoGrowAll(), 30);
+    setTimeout(() => this.autoGrowAll(), 35);
   },
 
   renderApprovalBar() {
@@ -199,10 +198,10 @@ window.ModalKPI = {
     const role = window.App.currentUser.role;
     let html = "";
     if (role === "dept_head" || role === "admin") {
-      html += `<button type="button" class="btn btn-sm ${this.periodMeta.deptApproved ? "btn-outline" : "btn-glass-emerald"}" onclick="ModalKPI.toggleApproval('dept')">${this.periodMeta.deptApproved ? "🔓 Tổ đã duyệt (Mở)" : "✅ Tổ trưởng Duyệt KPI"}</button>`;
+      html += `<button type="button" class="btn btn-xs ${this.periodMeta.deptApproved ? "btn-outline" : "btn-glass-emerald"}" onclick="ModalKPI.toggleApproval('dept')">${this.periodMeta.deptApproved ? "🔓 Tổ đã duyệt" : "✅ Tổ trưởng Duyệt KPI"}</button>`;
     }
     if (role === "admin") {
-      html += `<button type="button" class="btn btn-sm ${this.periodMeta.principalApproved ? "btn-outline" : "btn-glass-blue"}" onclick="ModalKPI.toggleApproval('principal')">${this.periodMeta.principalApproved ? "🔓 HT đã duyệt (Mở)" : "✅ Hiệu trưởng Duyệt KPI"}</button>`;
+      html += `<button type="button" class="btn btn-xs ${this.periodMeta.principalApproved ? "btn-outline" : "btn-glass-blue"}" onclick="ModalKPI.toggleApproval('principal')">${this.periodMeta.principalApproved ? "🔓 HT đã duyệt" : "✅ Hiệu trưởng Duyệt KPI"}</button>`;
     }
     bar.innerHTML = html;
   },
@@ -239,23 +238,36 @@ window.ModalKPI = {
     window.App.refreshChoiceScores();
   },
 
-  // NÚT UPDATE GỢI Ý CỘT 10 CHO ADMIN -> LƯU TOÀN TRƯỜNG & HIỆN Ở MỌI GIÁO VIÊN KHÁC
-  async updateAdminHints() {
-    if (window.App.currentUser.role !== "admin") return;
+  // ĐỒNG BỘ GỢI Ý CỘT 10 & CỘT 11 CHO MỌI GIÁO VIÊN (GỌI TỰ ĐỘNG KHI ADMIN GÕ HOẶC KHI BẤM NÚT)
+  async updateAdminHints(showToast = true) {
+    if (window.App.currentUser?.role !== "admin") return;
     const hints = { ...this.adminHints };
     this.tasks.forEach((t, idx) => {
-      const slInp = document.querySelector(`.inp-hint[data-idx="${idx}"][data-sub="sl"]`);
-      const clInp = document.querySelector(`.inp-hint[data-idx="${idx}"][data-sub="cl"]`);
-      const tdInp = document.querySelector(`.inp-hint[data-idx="${idx}"][data-sub="td"]`);
-      hints[idx] = {
-        sl: slInp ? slInp.value : (hints[idx]?.sl || ""),
-        cl: clInp ? clInp.value : (hints[idx]?.cl || ""),
-        td: tdInp ? tdInp.value : (hints[idx]?.td || "")
-      };
+      const key = t.code || `ROW_${idx}`;
+      const e = this.entries[key] || {};
+      hints[idx] = hints[idx] || {};
+
+      this.SUB_META.forEach(sub => {
+        const admEl = document.querySelector(`.hint-admin-inp[data-idx="${idx}"][data-sub="${sub.key}"]`);
+        if (admEl) hints[idx][sub.key] = admEl.value;
+
+        const mult = Number(e[sub.key + "Mult"] ?? 90);
+        const fracs = Array.isArray(e[sub.key + "Fracs"]) ? e[sub.key + "Fracs"] : [];
+        const formulaText = window.KPICalculator.formatFractionsFormula(mult, fracs);
+        if (formulaText) {
+          hints[idx][sub.key + "Formula"] = {
+            mult,
+            fracs: JSON.parse(JSON.stringify(fracs)),
+            text: formulaText
+          };
+        }
+      });
     });
     this.adminHints = hints;
     await window.DataService.saveKpiHints(hints);
-    window.App.toast("📢 Đã cập nhật gợi ý Cột 10 (SL/CL/TĐ) cho mọi giáo viên toàn trường!", "success");
+    if (showToast) {
+      window.App.toast("📢 Đã đồng bộ toàn bộ gợi ý Cột 10 & Cột 11 sang mọi giáo viên!", "success");
+    }
   },
 
   close() {
@@ -270,7 +282,7 @@ window.ModalKPI = {
     });
     this.renderTable();
     this.applyColumnVisibility();
-    setTimeout(() => this.autoGrowAll(), 20);
+    setTimeout(() => this.autoGrowAll(), 25);
   },
 
   autoGrow(el) {
@@ -304,15 +316,15 @@ window.ModalKPI = {
 
   createDefaultEntry(storageNote = "") {
     return {
-      resultBasis: "",
-      slMult: 90, slBoxes: ["0"],
-      clMult: 90, clBoxes: ["0"],
-      tdMult: 90, tdBoxes: ["0"],
+      slMult: 90, slFracs: [{ num: "", den: "" }],
+      clMult: 90, clFracs: [{ num: "", den: "" }],
+      tdMult: 90, tdFracs: [{ num: "", den: "" }],
       storageLoc: storageNote || "",
       evidences: []
     };
   },
 
+  // Chuyển đổi an toàn từ dữ liệu cũ (slBoxes hoặc sl) sang cấu trúc phân số dọc slFracs
   ensureEntryNormalized(key, storageNote = "") {
     if (!this.entries[key]) {
       this.entries[key] = this.createDefaultEntry(storageNote);
@@ -320,36 +332,81 @@ window.ModalKPI = {
     const e = this.entries[key];
     ["sl", "cl", "td"].forEach(sub => {
       if (e[sub + "Mult"] === undefined) e[sub + "Mult"] = 90;
-      if (!Array.isArray(e[sub + "Boxes"]) || !e[sub + "Boxes"].length) {
-        // Nếu có dữ liệu cũ sl/cl/td (vd 90 hoặc 100) thì quy đổi sang ô đầu
-        const legacy = e[sub];
-        if (legacy !== undefined && legacy !== null && Number(legacy) > 0) {
-          e[sub + "Mult"] = Number(legacy) >= 100 ? 100 : 90;
-          const ratio = Number(legacy) / e[sub + "Mult"];
-          e[sub + "Boxes"] = [String(window.KPICalculator.round2(ratio)), "0"];
+      if (!Array.isArray(e[sub + "Fracs"]) || !e[sub + "Fracs"].length) {
+        if (Array.isArray(e[sub + "Boxes"]) && e[sub + "Boxes"].length) {
+          const converted = [];
+          e[sub + "Boxes"].forEach(raw => {
+            const s = String(raw ?? "").trim();
+            if (!s || s === "0") return;
+            if (s.includes("/")) {
+              const p = s.split("/");
+              converted.push({ num: p[0].trim(), den: (p[1] || "1").trim() });
+            } else {
+              const v = window.KPICalculator.parseFormulaTerm(s);
+              if (v > 0) converted.push({ num: String(window.KPICalculator.round2(v)), den: "1" });
+            }
+          });
+          converted.push({ num: "", den: "" });
+          e[sub + "Fracs"] = converted;
+        } else if (e[sub] !== undefined && e[sub] !== null && Number(e[sub]) > 0) {
+          e[sub + "Mult"] = Number(e[sub]) >= 100 ? 100 : 90;
+          const ratio = window.KPICalculator.round2(Number(e[sub]) / e[sub + "Mult"]);
+          e[sub + "Fracs"] = [{ num: String(ratio), den: "1" }, { num: "", den: "" }];
         } else {
-          e[sub + "Boxes"] = ["0"];
+          e[sub + "Fracs"] = [{ num: "", den: "" }];
         }
       }
-      // Luôn bảo đảm có 1 ô trống/0 ở cuối cùng để nhập tiếp
-      const last = String(e[sub + "Boxes"][e[sub + "Boxes"].length - 1] ?? "").trim();
-      if (last !== "" && last !== "0") {
-        e[sub + "Boxes"].push("0");
+      // Bảo đảm cuối mảng luôn có 1 phân số trống [ ] / [ ] nếu phân số cuối hiện tại đã có Tử>0 và Mẫu>0
+      const arr = e[sub + "Fracs"];
+      const last = arr[arr.length - 1];
+      if (last && String(last.num ?? "").trim() !== "" && String(last.den ?? "").trim() !== "" && parseFloat(last.num) > 0 && parseFloat(last.den) > 0) {
+        arr.push({ num: "", den: "" });
       }
     });
     return e;
+  },
+
+  // Lấy nội dung hiển thị cho Cột 9 gộp từ 3 dòng SL - CL - TĐ ở Cột 10
+  buildCol9MergedHtml(idx, e) {
+    const h = this.adminHints[idx] || {};
+    const getLine = (subKey, lbl) => {
+      const teacherTxt = String(e[subKey + "Hint"] ?? "").trim();
+      const adminTxt = String(h[subKey] ?? "").trim();
+      const val = teacherTxt || adminTxt || "—";
+      return `<div class="col9-item"><b>${lbl}:</b> ${this.esc(val)}</div>`;
+    };
+    return `${getLine("sl", "SL")}${getLine("cl", "CL")}${getLine("td", "TĐ")}`;
+  },
+
+  updateCol9Merged(idx) {
+    const t = this.tasks[idx];
+    if (!t) return;
+    const key = t.code || `ROW_${idx}`;
+    const e = this.entries[key] || {};
+    const el = document.getElementById(`c9-${idx}`);
+    if (el) el.innerHTML = this.buildCol9MergedHtml(idx, e);
+  },
+
+  renderFracItemHtml(idx, subKey, fIdx, fr, isTrail, dis) {
+    return `
+      <div class="frac-item ${isTrail ? "frac-item-trail" : ""}" data-fidx="${fIdx}">
+        <input type="number" step="any" min="0" class="frac-num" placeholder="Tử" value="${this.esc(fr.num)}" ${dis} oninput="ModalKPI.onFracInput(this, ${idx}, '${subKey}', ${fIdx}, 'num')" />
+        <div class="frac-bar"></div>
+        <input type="number" step="any" min="0" class="frac-den" placeholder="Mẫu" value="${this.esc(fr.den)}" ${dis} oninput="ModalKPI.onFracInput(this, ${idx}, '${subKey}', ${fIdx}, 'den')" />
+      </div>`;
   },
 
   renderTable() {
     const tbody = document.getElementById("kpi-14-tbody");
     const dis = this.isLocked ? "disabled" : "";
     const role = window.App.currentUser.role;
-    const canEditDeptScore = (role === "dept_head" || role === "admin") && !(role === "dept_head" && this.periodMeta.principalApproved);
-    const canEditPrinScore = (role === "admin");
+    const isAdmin = (role === "admin");
+    const canEditDeptScore = (role === "dept_head" || isAdmin) && !(role === "dept_head" && this.periodMeta.principalApproved);
+    const canEditPrinScore = isAdmin;
 
     if (!this.tasks.length) {
       tbody.innerHTML = `<tr><td colspan="17" class="text-center" style="padding:28px;font-size:1.05rem">
-        Chưa có đầu việc cho tài khoản này. Hãy bấm <b>📤 Upload File mẫu 02</b> hoặc chọn <b>-- Mẫu QĐ 195 --</b> trên thanh công cụ để hiển thị bảng 16 cột!
+        Chưa có đầu việc cho tài khoản này. Hãy bấm <b>📤 File mẫu 02</b> hoặc chọn <b>-- Mẫu QĐ 195 --</b> trên thanh công cụ để hiển thị bảng 16 cột!
       </td></tr>`;
       this.recalcSummary();
       return;
@@ -369,19 +426,49 @@ window.ModalKPI = {
         const isLast = subIdx === 2;
         const rowClasses = [stripeCls, isLast ? "kpi-sub-last" : ""].filter(Boolean).join(" ");
 
-        // Giá trị gợi ý Cột 10: nếu GV đã sửa riêng thì dùng của GV, chưa sửa thì lấy từ gợi ý Admin theo thứ tự dòng
         const adminHintVal = (this.adminHints[idx] && this.adminHints[idx][sub.key]) || "";
-        const hintVal = e[sub.key + "HintCustom"] ? (e[sub.key + "Hint"] ?? "") : (adminHintVal || e[sub.key + "Hint"] || "");
+        const teacherVal = e[sub.key + "Hint"] ?? "";
 
+        // CỘT 10: 2 LỚP (Admin có ô gõ gợi ý tự lưu toàn trường + ô thực tế; GV có dòng gợi ý mờ đủ chữ + nút Chép + ô thực tế)
+        const col10LayerHtml = isAdmin
+          ? `<div class="col10-stack">
+               <div class="col10-head">
+                 <span class="sub-tag ${sub.cls}">${sub.label}</span>
+                 <textarea class="hint-admin-inp auto-grow" data-idx="${idx}" data-sub="${sub.key}" rows="1" placeholder="Gợi ý ${sub.label} chung (tự đồng bộ cho mọi GV)..." oninput="ModalKPI.autoGrow(this);ModalKPI.onAdminHintInput(this, ${idx}, '${sub.key}')">${this.esc(adminHintVal)}</textarea>
+               </div>
+               <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="1" placeholder="Nội dung ${sub.label} riêng của hồ sơ này..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
+             </div>`
+          : `<div class="col10-stack">
+               <div class="col10-head">
+                 <span class="sub-tag ${sub.cls}">${sub.label}</span>
+                 ${adminHintVal
+                   ? `<div class="hint-admin-view">
+                        <span class="hint-admin-text">💡 <i>${this.esc(adminHintVal)}</i></span>
+                        <button type="button" class="hint-copy-btn" ${dis} title="Chép gợi ý xuống ô nhập" onclick="ModalKPI.copyAdminHint(${idx}, '${sub.key}')">📋 Chép</button>
+                      </div>`
+                   : `<span class="muted" style="font-size:11px;font-style:italic">Chưa có gợi ý Admin</span>`}
+               </div>
+               <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="1" ${dis} placeholder="Nhập nội dung ${sub.label} của bạn (không cần xóa gợi ý)..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
+             </div>`;
+
+        // CỘT 11: PHÂN SỐ DỌC + GỢI Ý CÔNG THỨC KIỂU 1
         const multVal = Number(e[sub.key + "Mult"] ?? 90);
-        const boxesArr = e[sub.key + "Boxes"] || ["0"];
-        const dynRes = window.KPICalculator.calcDynamicLevel(multVal, boxesArr);
+        const fracsArr = e[sub.key + "Fracs"] || [{ num: "", den: "" }];
+        const dynRes = window.KPICalculator.calcDynamicFractions(multVal, fracsArr);
         const subPct = metrics[sub.key + "Pct"];
         const subContrib = metrics[sub.key + "Contrib"];
 
-        const boxesHtml = boxesArr.map((bv, bIdx) => {
-          const isTrail = (bIdx === boxesArr.length - 1) && (String(bv).trim() === "" || String(bv).trim() === "0");
-          return `${bIdx > 0 ? "<span>+</span>" : ""}<input type="text" class="formula-box ${isTrail ? "formula-box-trail" : ""}" data-idx="${idx}" data-sub="${sub.key}" data-bidx="${bIdx}" value="${this.esc(bv)}" ${dis} oninput="ModalKPI.onFormulaBoxInput(this, ${idx}, '${sub.key}', ${bIdx})" />`;
+        const adminFormulaObj = this.adminHints[idx] && this.adminHints[idx][sub.key + "Formula"];
+        const formulaHintHtml = (!isAdmin && adminFormulaObj?.text)
+          ? `<div class="hint-admin-view">
+               <span class="hint-admin-text">💡 Gợi ý: <i>${this.esc(adminFormulaObj.text)}</i></span>
+               <button type="button" class="hint-copy-btn" ${dis} title="Chép phân số gợi ý" onclick="ModalKPI.copyAdminFormula(${idx}, '${sub.key}')">📋 Chép</button>
+             </div>`
+          : "";
+
+        const fracsHtml = fracsArr.map((fr, fIdx) => {
+          const isTrail = (fIdx === fracsArr.length - 1) && (String(fr.num ?? "").trim() === "" || String(fr.den ?? "").trim() === "");
+          return `${fIdx > 0 ? `<span class="frac-plus">+</span>` : ""}${this.renderFracItemHtml(idx, sub.key, fIdx, fr, isTrail, dis)}`;
         }).join("");
 
         return `
@@ -397,7 +484,7 @@ window.ModalKPI = {
               </td>
               <td rowspan="3" data-col="3" class="${this.edCls(e, 'code')}">
                 <input type="text" class="cell-edit inp-code ${this.edInpCls(e, 'code')}" style="font-weight:700" value="${this.esc(t.code)}" ${dis} oninput="ModalKPI.onTaskFieldChange(this, ${idx}, 'code', 'code')" />
-                <label style="font-size:0.8rem;display:flex;align-items:center;gap:4px;margin-top:2px">
+                <label style="font-size:11px;display:flex;align-items:center;gap:4px;margin-top:2px">
                   <input type="checkbox" ${t.isFocus ? "checked" : ""} ${dis} onchange="ModalKPI.onFocusChange(this, ${idx}, this.checked)" /> (*)
                 </label>
               </td>
@@ -416,29 +503,30 @@ window.ModalKPI = {
               <td rowspan="3" data-col="8" class="text-center ${this.edCls(e, 'points')}">
                 <input type="number" step="0.25" class="cell-edit text-center inp-pts ${this.edInpCls(e, 'points')}" style="font-weight:800" value="${Number(t.points)}" ${dis} oninput="ModalKPI.onPtsChange(this, ${idx})" />
               </td>
-              <td rowspan="3" data-col="9" class="${this.edCls(e, 'resultBasis')}">
-                <textarea class="cell-edit auto-grow ${this.edInpCls(e, 'resultBasis')}" ${dis} placeholder="Nhập kết quả thực tế & căn cứ chấm..." oninput="ModalKPI.autoGrow(this);ModalKPI.onResultBasisInput(this, ${idx})">${this.esc(e.resultBasis || "")}</textarea>
+              <!-- CỘT 9: TỰ ĐỘNG GỘP TỪ 3 HÀNG SL - CL - TĐ CỦA CỘT 10 -->
+              <td rowspan="3" data-col="9">
+                <div class="col9-merged-box" id="c9-${idx}">${this.buildCol9MergedHtml(idx, e)}</div>
               </td>
             ` : ""}
 
-            <!-- CỘT 10: PHÂN LOẠI KẾT QUẢ (SL / CL / TĐ + Ô GỢI Ý) -->
+            <!-- CỘT 10 -->
             <td data-col="10" class="subrow-cell ${this.edCls(e, sub.key + 'Hint')}">
-              <div class="col10-flex">
-                <span class="sub-tag ${sub.cls}">${sub.label}</span>
-                <input type="text" class="hint-input ${this.edInpCls(e, sub.key + 'Hint')}" data-idx="${idx}" data-sub="${sub.key}" value="${this.esc(hintVal)}" ${dis && role !== "admin" ? "disabled" : ""} placeholder="Gợi ý ${sub.label}..." oninput="ModalKPI.onHintInput(this, ${idx}, '${sub.key}')" />
-              </div>
+              ${col10LayerHtml}
             </td>
 
-            <!-- CỘT 11: MỨC CHẤM (CHI TIẾT) - TỰ MỌC Ô BÊN PHẢI -->
-            <td data-col="11" class="subrow-cell ${this.edCls(e, sub.key + 'Boxes')}">
-              <div class="formula-wrap">
-                <span class="formula-lbl">${sub.label}(${sub.weight}%):</span>
-                <input type="number" min="0" max="100" step="1" class="formula-box" style="width:46px;font-weight:800;color:#1d4ed8" id="fmult-${idx}-${sub.key}" value="${multVal}" ${dis} oninput="ModalKPI.onMultInput(this, ${idx}, '${sub.key}')" />
-                <button type="button" class="formula-mult-sel" ${dis} title="Đổi nhanh 90% ↔ 100%" onclick="ModalKPI.toggleMult90100(${idx}, '${sub.key}')">%⇄</button>
-                <span>×(</span>
-                <span class="formula-boxes" id="fboxes-${idx}-${sub.key}">${boxesHtml}</span>
-                <span>)</span>
-                <span class="formula-div" id="fdiv-${idx}-${sub.key}">/${dynRes.count}</span>
+            <!-- CỘT 11: PHÂN SỐ DỌC TỰ MỌC -->
+            <td data-col="11" class="subrow-cell ${this.edCls(e, sub.key + 'Fracs')}">
+              <div class="col11-stack">
+                ${formulaHintHtml}
+                <div class="formula-wrap">
+                  <span class="formula-lbl">${sub.label}(${sub.weight}%):</span>
+                  <input type="number" min="0" max="100" step="1" class="formula-mult-inp" id="fmult-${idx}-${sub.key}" value="${multVal}" ${dis} oninput="ModalKPI.onMultInput(this, ${idx}, '${sub.key}')" />
+                  <button type="button" class="formula-mult-sel" ${dis} title="Đổi nhanh 90% ↔ 100%" onclick="ModalKPI.toggleMult90100(${idx}, '${sub.key}')">%⇄</button>
+                  <span>×(</span>
+                  <span class="formula-boxes" id="fboxes-${idx}-${sub.key}">${fracsHtml}</span>
+                  <span>)</span>
+                  <span class="formula-div" id="fdiv-${idx}-${sub.key}">/${dynRes.count}</span>
+                </div>
               </div>
             </td>
 
@@ -453,12 +541,12 @@ window.ModalKPI = {
             </td>
 
             ${isFirst ? `
-              <!-- CỘT 14: KPI TỔNG HỢP (CHẬP 3 HÀNG CON) -->
+              <!-- CỘT 14: KPI TỔNG HỢP -->
               <td rowspan="3" data-col="14" class="text-center" style="vertical-align:middle">
-                <span class="calc-val-pill" style="color:#1e3a8a;background:#dbeafe;font-size:0.98rem" id="c14-${idx}">${metrics.kpiTotal.toFixed(2)}%</span>
+                <span class="calc-val-pill" style="color:#1e3a8a;background:#dbeafe;font-size:13px" id="c14-${idx}">${metrics.kpiTotal.toFixed(2)}%</span>
               </td>
 
-              <!-- CỘT 15: ĐIỂM ĐẠT (TỰ / TỔ / HIỆU TRƯỞNG) -->
+              <!-- CỘT 15: ĐIỂM ĐẠT (TỰ / TỔ / HT) -->
               <td rowspan="3" data-col="15" class="text-center" style="vertical-align:middle">
                 <div class="score-15-wrap">
                   <div class="score-15-main" id="c15-self-${idx}">${selfScore.toFixed(2)}</div>
@@ -473,7 +561,7 @@ window.ModalKPI = {
                 </div>
               </td>
 
-              <!-- CỘT 16: MINH CHỨNG / NƠI LƯU (NGUYÊN XI CỘT 14 CŨ) -->
+              <!-- CỘT 16: MINH CHỨNG / NƠI LƯU -->
               <td rowspan="3" data-col="16" class="${this.edCls(e, 'ev')}">
                 <div class="ev-upload-cell">
                   <label class="btn btn-file ev-up-btn ${this.isLocked ? "hidden" : ""}">
@@ -494,48 +582,123 @@ window.ModalKPI = {
     this.recalcSummary();
   },
 
-  // XỬ LÝ TỰ MỌC Ô BÊN PHẢI KHÔNG MẤT FOCUS CON TRỎ
-  onFormulaBoxInput(inputEl, idx, subKey, boxIdx) {
+  // ADMIN GÕ GỢI Ý CỘT 10 -> TỰ LƯU NGAY LẬP TỨC VÀO KHO CHUNG + CẬP NHẬT CỘT 9
+  async onAdminHintInput(el, idx, subKey) {
+    this.adminHints[idx] = this.adminHints[idx] || {};
+    this.adminHints[idx][subKey] = el.value;
+    await window.DataService.saveKpiHints(this.adminHints);
+    this.updateCol9Merged(idx);
+  },
+
+  onTeacherHintInput(el, idx, subKey) {
     const t = this.tasks[idx];
     const key = t.code || `ROW_${idx}`;
     const e = this.ensureEntryNormalized(key, t.storageNote);
-    const arr = e[subKey + "Boxes"];
-    arr[boxIdx] = inputEl.value;
+    e[subKey + "Hint"] = el.value;
+    this.markEdited(el, key, subKey + "Hint");
+    this.updateCol9Merged(idx);
+  },
 
-    const valTrim = inputEl.value.trim();
-    if (valTrim !== "" && valTrim !== "0") {
-      inputEl.classList.remove("formula-box-trail");
+  copyAdminHint(idx, subKey) {
+    if (this.isLocked) return;
+    const hintVal = (this.adminHints[idx] && this.adminHints[idx][subKey]) || "";
+    const inp = document.getElementById(`ht-${idx}-${subKey}`);
+    if (inp) {
+      inp.value = hintVal;
+      this.autoGrow(inp);
+      this.onTeacherHintInput(inp, idx, subKey);
+      inp.focus();
+    }
+  },
+
+  copyAdminFormula(idx, subKey) {
+    if (this.isLocked) return;
+    const adminF = this.adminHints[idx] && this.adminHints[idx][subKey + "Formula"];
+    if (!adminF) return;
+    const t = this.tasks[idx];
+    const key = t.code || `ROW_${idx}`;
+    const e = this.ensureEntryNormalized(key, t.storageNote);
+    e[subKey + "Mult"] = adminF.mult ?? 90;
+    e[subKey + "Fracs"] = JSON.parse(JSON.stringify(adminF.fracs || [{ num: "", den: "" }]));
+    this.renderTable();
+    this.applyColumnVisibility();
+    setTimeout(() => this.autoGrowAll(), 20);
+  },
+
+  // NHẬP PHÂN SỐ DỌC [TỬ] / [MẪU] — TỰ MỌC PHÂN SỐ TRỐNG BÊN PHẢI KHÔNG MẤT FOCUS
+  async onFracInput(inputEl, idx, subKey, fIdx, part) {
+    const t = this.tasks[idx];
+    const key = t.code || `ROW_${idx}`;
+    const e = this.ensureEntryNormalized(key, t.storageNote);
+    const arr = e[subKey + "Fracs"];
+    arr[fIdx] = arr[fIdx] || { num: "", den: "" };
+    arr[fIdx][part] = inputEl.value;
+
+    const fr = arr[fIdx];
+    const nStr = String(fr.num ?? "").trim();
+    const dStr = String(fr.den ?? "").trim();
+    const n = parseFloat(nStr);
+    const d = parseFloat(dStr);
+    const fracBox = inputEl.closest(".frac-item");
+
+    if (nStr !== "" && dStr !== "" && !isNaN(n) && !isNaN(d) && d > 0 && n >= 0) {
+      fracBox?.classList.remove("frac-item-trail");
     } else {
-      inputEl.classList.add("formula-box-trail");
+      fracBox?.classList.add("frac-item-trail");
     }
 
-    // Nếu nhập vào ô cuối cùng mà khác 0/rỗng -> mọc thêm 1 ô 0 bên phải ngay lập tức
-    if (boxIdx === arr.length - 1 && valTrim !== "" && valTrim !== "0") {
+    // Nếu phân số cuối cùng đã có cả Tử > 0 và Mẫu > 0 -> tự mọc thêm 1 phân số trống bên phải
+    if (fIdx === arr.length - 1 && nStr !== "" && dStr !== "" && !isNaN(n) && !isNaN(d) && n > 0 && d > 0) {
       const nextIdx = arr.length;
-      arr.push("0");
+      arr.push({ num: "", den: "" });
       const wrap = document.getElementById(`fboxes-${idx}-${subKey}`);
       if (wrap) {
         wrap.insertAdjacentHTML(
           "beforeend",
-          `<span>+</span><input type="text" class="formula-box formula-box-trail" data-idx="${idx}" data-sub="${subKey}" data-bidx="${nextIdx}" value="0" oninput="ModalKPI.onFormulaBoxInput(this, ${idx}, '${subKey}', ${nextIdx})" />`
+          `<span class="frac-plus">+</span>${this.renderFracItemHtml(idx, subKey, nextIdx, { num: "", den: "" }, true, "")}`
         );
       }
     }
 
-    this.markEdited(inputEl, key, subKey + "Boxes");
+    this.markEdited(inputEl, key, subKey + "Fracs");
     this.updateRowCalculatedCells(idx);
+
+    // Nếu đang ở chế độ Admin -> tự động đồng bộ gợi ý công thức lên mọi giáo viên
+    if (window.App.currentUser?.role === "admin") {
+      await this.syncAdminSingleFormulaHint(idx, subKey, e);
+    }
   },
 
-  onMultInput(inputEl, idx, subKey) {
+  async syncAdminSingleFormulaHint(idx, subKey, e) {
+    const mult = Number(e[subKey + "Mult"] ?? 90);
+    const fracs = e[subKey + "Fracs"] || [];
+    const text = window.KPICalculator.formatFractionsFormula(mult, fracs);
+    this.adminHints[idx] = this.adminHints[idx] || {};
+    if (text) {
+      this.adminHints[idx][subKey + "Formula"] = {
+        mult,
+        fracs: JSON.parse(JSON.stringify(fracs)),
+        text
+      };
+    } else {
+      delete this.adminHints[idx][subKey + "Formula"];
+    }
+    await window.DataService.saveKpiHints(this.adminHints);
+  },
+
+  async onMultInput(inputEl, idx, subKey) {
     const t = this.tasks[idx];
     const key = t.code || `ROW_${idx}`;
     const e = this.ensureEntryNormalized(key, t.storageNote);
     e[subKey + "Mult"] = parseFloat(inputEl.value) || 0;
-    this.markEdited(inputEl, key, subKey + "Boxes");
+    this.markEdited(inputEl, key, subKey + "Fracs");
     this.updateRowCalculatedCells(idx);
+    if (window.App.currentUser?.role === "admin") {
+      await this.syncAdminSingleFormulaHint(idx, subKey, e);
+    }
   },
 
-  toggleMult90100(idx, subKey) {
+  async toggleMult90100(idx, subKey) {
     if (this.isLocked) return;
     const t = this.tasks[idx];
     const key = t.code || `ROW_${idx}`;
@@ -545,8 +708,11 @@ window.ModalKPI = {
     e[subKey + "Mult"] = next;
     const inp = document.getElementById(`fmult-${idx}-${subKey}`);
     if (inp) inp.value = next;
-    this.markEdited(inp, key, subKey + "Boxes");
+    this.markEdited(inp, key, subKey + "Fracs");
     this.updateRowCalculatedCells(idx);
+    if (window.App.currentUser?.role === "admin") {
+      await this.syncAdminSingleFormulaHint(idx, subKey, e);
+    }
   },
 
   updateRowCalculatedCells(idx) {
@@ -559,7 +725,7 @@ window.ModalKPI = {
     const metrics = window.KPICalculator.calcEntryMetrics(t.points, e);
 
     this.SUB_META.forEach(sub => {
-      const dyn = window.KPICalculator.calcDynamicLevel(e[sub.key + "Mult"], e[sub.key + "Boxes"]);
+      const dyn = window.KPICalculator.calcDynamicFractions(e[sub.key + "Mult"], e[sub.key + "Fracs"]);
       const divEl = document.getElementById(`fdiv-${idx}-${sub.key}`);
       if (divEl) divEl.innerText = `/${dyn.count}`;
       const c12 = document.getElementById(`c12-${idx}-${sub.key}`);
@@ -598,23 +764,6 @@ window.ModalKPI = {
     e[field + "Manual"] = true;
     this.markEdited(inp, key, field);
     this.recalcSummary();
-  },
-
-  onHintInput(inp, idx, subKey) {
-    const t = this.tasks[idx];
-    const key = t.code || `ROW_${idx}`;
-    const e = this.ensureEntryNormalized(key, t.storageNote);
-    e[subKey + "Hint"] = inp.value;
-    e[subKey + "HintCustom"] = true;
-    this.markEdited(inp, key, subKey + "Hint");
-  },
-
-  onResultBasisInput(el, idx) {
-    const t = this.tasks[idx];
-    const key = t.code || `ROW_${idx}`;
-    const e = this.ensureEntryNormalized(key, t.storageNote);
-    e.resultBasis = el.value;
-    this.markEdited(el, key, "resultBasis");
   },
 
   onTaskFieldChange(el, idx, field, tag) {
@@ -694,20 +843,28 @@ window.ModalKPI = {
     document.getElementById(`ev-list-${this.safeId(key)}`).innerHTML = this.renderEvChips(key, this.entries[key].evidences);
   },
 
-  quickFillAll(pct) {
+  async quickFillAll(pct) {
     if (this.isLocked) return window.App.toast("Kỳ này đã bị khóa hoặc đã duyệt!", "error");
     const mult = Number(pct) >= 100 ? 100 : 90;
     this.tasks.forEach((t, idx) => {
       const key = t.code || `ROW_${idx}`;
       const e = this.ensureEntryNormalized(key, t.storageNote);
-      e.slMult = mult; e.slBoxes = ["1", "0"];
-      e.clMult = mult; e.clBoxes = ["1", "0"];
-      e.tdMult = mult; e.tdBoxes = ["1", "0"];
+      e.slMult = mult; e.slFracs = [{ num: "1", den: "1" }, { num: "", den: "" }];
+      e.clMult = mult; e.clFracs = [{ num: "1", den: "1" }, { num: "", den: "" }];
+      e.tdMult = mult; e.tdFracs = [{ num: "1", den: "1" }, { num: "", den: "" }];
       delete e.manualScore;
+      delete e.deptScoreManual;
+      delete e.prinScoreManual;
+      const m = window.KPICalculator.calcEntryMetrics(t.points, e);
+      e.deptScore = m.score;
+      e.prinScore = m.score;
     });
+    if (window.App.currentUser?.role === "admin") {
+      await this.updateAdminHints(false);
+    }
     this.renderTable();
     this.applyColumnVisibility();
-    setTimeout(() => this.autoGrowAll(), 20);
+    setTimeout(() => this.autoGrowAll(), 25);
   },
 
   recalcSummary() {
@@ -739,6 +896,9 @@ window.ModalKPI = {
   async savePeriodKPI() {
     if (this.isLocked) return window.App.toast("Kỳ này đã bị khóa hoặc đã duyệt!", "error");
     const sum = this.recalcSummary();
+    if (window.App.currentUser?.role === "admin") {
+      await this.updateAdminHints(false);
+    }
     await window.DataService.saveUserTasks(window.App.targetUser.id, this.tasks);
     await window.DataService.savePeriodKPI(window.App.targetUser.id, this.currentPeriodId, {
       entries: this.entries,
