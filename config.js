@@ -56,24 +56,55 @@ window.APP_CONFIG = {
   CLOUDINARY_UPLOAD_PRESET: "",
   GAS_DRIVE_WEBHOOK_URL: "",
 
-  // 8 ĐƠN VỊ / TỔ CHUYÊN MÔN (HIỆN THẺ TRÊN TRANG CHỦ)
-  DEPARTMENTS: [
-    { id: "BGH", name: "Ban Giám hiệu", icon: "👑", highlight: "gold" },
-    { id: "TO_TOAN_LY_CN", name: "Toán – Lý – CN", icon: "📐", highlight: "blue" },
-    { id: "TO_HOA_SINH", name: "Hóa – Sinh", icon: "🧪", highlight: "normal" },
-    { id: "TO_NGOAI_NGU", name: "Ngoại ngữ", icon: "🌐", highlight: "normal" },
-    { id: "TO_TD_QP_KTPL", name: "TD – QP – KTPL", icon: "🏅", highlight: "normal" },
-    { id: "TO_TIN_CN", name: "Tin học – CN", icon: "💻", highlight: "normal" },
-    { id: "TO_VAN_SU_DIA", name: "Văn – Sử – Địa", icon: "📚", highlight: "normal" },
-    { id: "TO_VP", name: "Văn phòng", icon: "🗂️", highlight: "normal" }
+  // 12 CHỨC DANH CHUẨN QĐ 195
+  JOB_TITLES: [
+    "Giáo viên",
+    "Hiệu trưởng",
+    "Hiệu phó",
+    "Tổ trưởng",
+    "Tổ phó",
+    "Giáo vụ",
+    "Thiết bị - Thí nghiệm",
+    "Y tế trường học",
+    "Thư viện",
+    "Kế toán",
+    "Thủ quỹ",
+    "Văn thư"
   ],
 
-  // 4 QUÝ HIỂN THỊ TRÊN TRANG CHỦ
+  JOB_TO_TEMPLATE: {
+    "Hiệu trưởng": "ht_vcql01",
+    "Hiệu phó": "pht_vcql02",
+    "Tổ trưởng": "tt_vcql03",
+    "Tổ phó": "hoan_tp",
+    "Giáo viên": "gv_bac4",
+    "Giáo vụ": "gvu_vcht03",
+    "Thiết bị - Thí nghiệm": "tbt_vcht04",
+    "Y tế trường học": "yt_vcht06",
+    "Thư viện": "tv_vcht07",
+    "Kế toán": "ktt_vcht11",
+    "Thủ quỹ": "tq_vcht13",
+    "Văn thư": "vt_vcht14"
+  },
+
+  // 8 ĐƠN VỊ / TỔ CHUYÊN MÔN
+  DEPARTMENTS: [
+    { id: "BGH", name: "Ban Giám hiệu", icon: "👑", highlight: "gold", locked: false },
+    { id: "TO_TOAN_LY_CN", name: "Toán – Lý – CN", icon: "📐", highlight: "blue", locked: false },
+    { id: "TO_HOA_SINH", name: "Hóa – Sinh", icon: "🧪", highlight: "normal", locked: false },
+    { id: "TO_NGOAI_NGU", name: "Ngoại ngữ", icon: "🌐", highlight: "normal", locked: false },
+    { id: "TO_TD_QP_KTPL", name: "TD – QP – KTPL", icon: "🏅", highlight: "normal", locked: false },
+    { id: "TO_TIN_CN", name: "Tin học – CN", icon: "💻", highlight: "normal", locked: false },
+    { id: "TO_VAN_SU_DIA", name: "Văn – Sử – Địa", icon: "📚", highlight: "normal", locked: false },
+    { id: "TO_VP", name: "Văn phòng", icon: "🗂️", highlight: "normal", locked: false }
+  ],
+
+  // ĐỒNG NHẤT 4 QUÝ TRÊN TOÀN HỆ THỐNG
   QUARTERS: [
-    { id: "Q1", title: "Quý I", sub: "Tháng 9 – 11/2026", defaultPeriodId: "Q1_T9_10_11_2026" },
-    { id: "Q2", title: "Quý II", sub: "Tháng 12/26 – 02/27", defaultPeriodId: "T12_2026" },
-    { id: "Q3", title: "Quý III", sub: "Tháng 3 – 5/2027", defaultPeriodId: "T03_2027" },
-    { id: "Q4", title: "Quý IV", sub: "Tháng 6/2027", defaultPeriodId: "T06_2027" }
+    { id: "Q1", title: "Quý I", sub: "Tháng 9–11/2026", defaultPeriodId: "Q1_T9_10_11_2026" },
+    { id: "Q2", title: "Quý II", sub: "Tháng 12/2026 – 02/2027", defaultPeriodId: "Q2_T12_2026_02_2027" },
+    { id: "Q3", title: "Quý III", sub: "Tháng 3–5/2027", defaultPeriodId: "Q3_T3_5_2027" },
+    { id: "Q4", title: "Quý IV", sub: "Tháng 6/2027", defaultPeriodId: "Q4_T6_2027" }
   ],
 
   AXES: [
@@ -86,16 +117,9 @@ window.APP_CONFIG = {
   ],
 
   PERIODS: [
-    { id: "Q1_T9_10_11_2026", label: "Quý I: Tháng 9, 10, 11/2026 (đánh giá gộp 03 tháng)", group: "Theo Quý / Gộp", weight: 3, quarter: "Quý I" },
-    { id: "T12_2026", label: "Tháng 12/2026 (Quý II)", group: "Quý II (Theo Tháng)", weight: 1, quarter: "Quý II" },
-    { id: "T01_2027", label: "Tháng 01/2027 (Quý II)", group: "Quý II (Theo Tháng)", weight: 1, quarter: "Quý II" },
-    { id: "T02_2027", label: "Tháng 02/2027 (Quý II)", group: "Quý II (Theo Tháng)", weight: 1, quarter: "Quý II" },
-    { id: "Q2_2026_2027", label: "Tổng hợp Quý II (Tháng 12/2026 – 02/2027)", group: "Theo Quý / Gộp", weight: 0, quarter: "Quý II" },
-    { id: "T03_2027", label: "Tháng 03/2027 (Quý III)", group: "Quý III (Theo Tháng)", weight: 1, quarter: "Quý III" },
-    { id: "T04_2027", label: "Tháng 04/2027 (Quý III)", group: "Quý III (Theo Tháng)", weight: 1, quarter: "Quý III" },
-    { id: "T05_2027", label: "Tháng 05/2027 (Quý III)", group: "Quý III (Theo Tháng)", weight: 1, quarter: "Quý III" },
-    { id: "Q3_2027", label: "Tổng hợp Quý III (Tháng 03 – 05/2027)", group: "Theo Quý / Gộp", weight: 0, quarter: "Quý III" },
-    { id: "T06_2027", label: "Tháng 06/2027 (Quý IV - Cuối năm)", group: "Quý IV (Theo Tháng)", weight: 1, quarter: "Quý IV" },
-    { id: "Q4_2027", label: "Tổng hợp Quý IV (Tháng 06/2027)", group: "Theo Quý / Gộp", weight: 0, quarter: "Quý IV" }
+    { id: "Q1_T9_10_11_2026", label: "Quý I: Tháng 9–11/2026 (gộp 3 tháng, hệ số ×3)", group: "4 Quý Năm học 2026–2027", weight: 3, quarter: "Quý I" },
+    { id: "Q2_T12_2026_02_2027", label: "Quý II: Tháng 12/2026 – Tháng 1, 2/2027 (gộp 3 tháng, hệ số ×3)", group: "4 Quý Năm học 2026–2027", weight: 3, quarter: "Quý II" },
+    { id: "Q3_T3_5_2027", label: "Quý III: Tháng 3–5/2027 (gộp 3 tháng, hệ số ×3)", group: "4 Quý Năm học 2026–2027", weight: 3, quarter: "Quý III" },
+    { id: "Q4_T6_2027", label: "Quý IV: Tháng 6/2027 (hệ số ×1)", group: "4 Quý Năm học 2026–2027", weight: 1, quarter: "Quý IV" }
   ]
 };
