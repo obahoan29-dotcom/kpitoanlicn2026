@@ -2,9 +2,11 @@ window.ModalKPI = {
   currentPeriodId: "T12_2026",
   tasks: [],
   entries: {},
+  periodMeta: { deptApproved: false, principalApproved: false },
   isLocked: false,
   ratioTarget: null,
-  hiddenCols: new Set(),
+  // Mặc định mở ra tự động ẩn các cột 2 (Trục), 5 (Sản phẩm đầu ra), 7 (SL, CL, Tiến độ)
+  hiddenCols: new Set([2, 5, 7]),
   guideOpen: false,
   guideTab: "file8",
 
@@ -55,7 +57,7 @@ window.ModalKPI = {
 
   renderColToggleMenu() {
     const menu = document.getElementById("col-toggle-menu");
-    menu.innerHTML = `<div class="dropdown-group-label">Ẩn / Hiện 14 cột</div>` +
+    menu.innerHTML = `<div class="dropdown-group-label">Ẩn / Hiện 14 cột (Mặc định ẩn 2, 5, 7)</div>` +
       this.COLUMNS_META.map(c => `
         <label class="col-toggle-item">
           <input type="checkbox" ${!this.hiddenCols.has(c.idx) ? "checked" : ""} onchange="ModalKPI.toggleColumn(${c.idx}, this.checked)" />
@@ -144,21 +146,77 @@ window.ModalKPI = {
     this.currentPeriodId = periodId || this.currentPeriodId || "T12_2026";
     const periodObj = window.APP_CONFIG.PERIODS.find(p => p.id === this.currentPeriodId) || window.APP_CONFIG.PERIODS[1];
     const targetUser = window.App.targetUser;
+    const role = window.App.currentUser.role;
     const locks = await window.DataService.getPeriodLocks();
-    this.isLocked = Boolean(locks[this.currentPeriodId]) && window.App.currentUser.role !== "admin";
 
     this.tasks = await window.DataService.getUserTasks(targetUser.id);
     const saved = await window.DataService.getPeriodKPI(targetUser.id, this.currentPeriodId);
     this.entries = saved.entries || {};
+    this.periodMeta = {
+      deptApproved: Boolean(saved.deptApproved),
+      deptApprovedBy: saved.deptApprovedBy || "",
+      principalApproved: Boolean(saved.principalApproved),
+      principalApprovedBy: saved.principalApprovedBy || ""
+    };
 
-    document.getElementById("kpi-modal-title").innerText = `Biểu mẫu 03 — Bảng KPI 14 cột: ${periodObj.label}`;
+    const lockedByAdmin = Boolean(locks[this.currentPeriodId]) && role !== "admin";
+    const lockedByApproval = (role === "teacher" && (this.periodMeta.deptApproved || this.periodMeta.principalApproved))
+      || (role === "dept_head" && this.periodMeta.principalApproved);
+    this.isLocked = lockedByAdmin || lockedByApproval;
+
+    document.getElementById("kpi-modal-title").innerText = `CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO — ${periodObj.label}`;
     document.getElementById("kpi-modal-subtitle").innerText =
-      `${targetUser.fullName} • ${targetUser.permissionLabel || targetUser.role} ${this.isLocked ? " [ĐÃ KHÓA]" : ""}`;
+      `${targetUser.fullName} • ${targetUser.permissionLabel || targetUser.role}${this.periodMeta.principalApproved ? " [HT ĐÃ DUYỆT ✅]" : this.periodMeta.deptApproved ? " [TỔ ĐÃ DUYỆT ✅]" : ""}${lockedByAdmin ? " [ĐÃ KHÓA]" : ""}`;
 
+    this.renderApprovalBar();
     this.renderTable();
     this.applyColumnVisibility();
     document.getElementById("kpi-modal").classList.remove("hidden");
     setTimeout(() => this.autoGrowAll(), 30);
+  },
+
+  renderApprovalBar() {
+    const bar = document.getElementById("kpi-approval-bar");
+    if (!bar) return;
+    const role = window.App.currentUser.role;
+    let html = "";
+    if (role === "dept_head" || role === "admin") {
+      html += `<button type="button" class="btn btn-sm ${this.periodMeta.deptApproved ? "btn-outline" : "btn-glass-emerald"}" onclick="ModalKPI.toggleApproval('dept')">${this.periodMeta.deptApproved ? "🔓 Tổ đã duyệt (Mở)" : "✅ Tổ trưởng Duyệt KPI"}</button>`;
+    }
+    if (role === "admin") {
+      html += `<button type="button" class="btn btn-sm ${this.periodMeta.principalApproved ? "btn-outline" : "btn-glass-blue"}" onclick="ModalKPI.toggleApproval('principal')">${this.periodMeta.principalApproved ? "🔓 HT đã duyệt (Mở)" : "✅ Hiệu trưởng Duyệt KPI"}</button>`;
+    }
+    bar.innerHTML = html;
+  },
+
+  async toggleApproval(level) {
+    const role = window.App.currentUser.role;
+    if (level === "dept" && role !== "dept_head" && role !== "admin") return;
+    if (level === "principal" && role !== "admin") return;
+    if (level === "dept" && this.periodMeta.principalApproved && role !== "admin") {
+      return window.App.toast("Hiệu trưởng đã duyệt, Tổ không thể mở khóa!", "error");
+    }
+
+    const sum = this.recalcSummary();
+    if (level === "dept") {
+      this.periodMeta.deptApproved = !this.periodMeta.deptApproved;
+      this.periodMeta.deptApprovedBy = this.periodMeta.deptApproved ? window.App.currentUser.fullName : "";
+    } else {
+      this.periodMeta.principalApproved = !this.periodMeta.principalApproved;
+      this.periodMeta.principalApprovedBy = this.periodMeta.principalApproved ? window.App.currentUser.fullName : "";
+    }
+
+    await window.DataService.saveUserTasks(window.App.targetUser.id, this.tasks);
+    await window.DataService.savePeriodKPI(window.App.targetUser.id, this.currentPeriodId, {
+      entries: this.entries,
+      totalB: sum.totalB,
+      byAxis: sum.byAxis,
+      ...this.periodMeta,
+      updatedAt: new Date().toISOString()
+    });
+    window.App.toast("Đã cập nhật trạng thái duyệt KPI 70đ!", "success");
+    await this.open(this.currentPeriodId);
+    window.App.refreshChoiceScores();
   },
 
   close() {
@@ -166,11 +224,13 @@ window.ModalKPI = {
   },
 
   addRow() {
+    if (this.isLocked) return window.App.toast("Bảng đã khóa duyệt, không thể thêm dòng!", "error");
     this.tasks.push({
       axis: "T1", code: `CV.${this.tasks.length + 1}`, isFocus: false,
       task: "Nhiệm vụ mới", output: "", qtyUnit: "", qualityProgress: "", points: 0, storageNote: ""
     });
     this.renderTable();
+    this.applyColumnVisibility();
     setTimeout(() => this.autoGrowAll(), 20);
   },
 
@@ -184,7 +244,6 @@ window.ModalKPI = {
     document.querySelectorAll("#kpi-14-tbody textarea.auto-grow").forEach(el => this.autoGrow(el));
   },
 
-  // Đánh dấu ô vừa sửa / nhập liệu: Đổi màu nền ô & đổi màu chữ
   markEdited(el, key, fieldTag) {
     if (!el) return;
     const td = el.closest("td");
@@ -210,7 +269,7 @@ window.ModalKPI = {
 
     if (!this.tasks.length) {
       tbody.innerHTML = `<tr><td colspan="15" class="text-center" style="padding:28px;font-size:1.05rem">
-        Chưa có đầu việc cho tài khoản này. Hãy bấm <b>📤 Upload File mẫu 02</b> hoặc chọn <b>-- Mẫu QĐ 195 --</b> trên thanh công cụ để hiển thị đủ 14 cột!
+        Chưa có đầu việc cho tài khoản này. Hãy bấm <b>📤 Upload File mẫu 02</b> hoặc chọn <b>-- Mẫu QĐ 195 --</b> trên thanh công cụ để hiển thị bảng 14 cột!
       </td></tr>`;
       this.recalcSummary();
       return;
@@ -225,19 +284,16 @@ window.ModalKPI = {
 
       return `
         <tr data-idx="${idx}" data-key="${this.esc(key)}">
-          <!-- [1] STT -->
           <td data-col="1" class="text-center ${this.edCls(e, 'stt')}">
             <input type="text" class="cell-edit text-center inp-stt ${this.edInpCls(e, 'stt')}" value="${t.customStt || (idx + 1)}" ${dis} oninput="ModalKPI.onTaskFieldChange(this, ${idx}, 'customStt', 'stt')" />
           </td>
 
-          <!-- [2] Trục -->
           <td data-col="2" class="${this.edCls(e, 'axis')}">
             <select class="cell-edit inp-axis ${this.edInpCls(e, 'axis')}" ${dis} onchange="ModalKPI.onTaskFieldChange(this, ${idx}, 'axis', 'axis')">
               ${window.APP_CONFIG.AXES.map(a => `<option value="${a.id}" ${t.axis === a.id ? "selected" : ""}>${a.id}</option>`).join("")}
             </select>
           </td>
 
-          <!-- [3] Mã SP -->
           <td data-col="3" class="${this.edCls(e, 'code')}">
             <input type="text" class="cell-edit inp-code ${this.edInpCls(e, 'code')}" style="font-weight:700" value="${this.esc(t.code)}" ${dis} oninput="ModalKPI.onTaskFieldChange(this, ${idx}, 'code', 'code')" />
             <label style="font-size:0.8rem;display:flex;align-items:center;gap:4px;margin-top:2px">
@@ -245,24 +301,18 @@ window.ModalKPI = {
             </label>
           </td>
 
-          <!-- [4] Nhiệm vụ -->
           <td data-col="4" class="${this.edCls(e, 'task')}"><textarea class="cell-edit auto-grow ${this.edInpCls(e, 'task')}" ${dis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'task', 'task')">${this.esc(t.task)}</textarea></td>
 
-          <!-- [5] Sản phẩm đầu ra -->
           <td data-col="5" class="${this.edCls(e, 'output')}"><textarea class="cell-edit auto-grow ${this.edInpCls(e, 'output')}" ${dis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'output', 'output')">${this.esc(t.output)}</textarea></td>
 
-          <!-- [6] Số lượng, ĐVT -->
           <td data-col="6" class="${this.edCls(e, 'qtyUnit')}"><textarea class="cell-edit auto-grow ${this.edInpCls(e, 'qtyUnit')}" ${dis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'qtyUnit', 'qtyUnit')">${this.esc(t.qtyUnit)}</textarea></td>
 
-          <!-- [7] SL, CL, Tiến độ -->
           <td data-col="7" class="${this.edCls(e, 'qualityProgress')}"><textarea class="cell-edit auto-grow ${this.edInpCls(e, 'qualityProgress')}" ${dis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'qualityProgress', 'qualityProgress')">${this.esc(t.qualityProgress)}</textarea></td>
 
-          <!-- [8] Điểm giao -->
           <td data-col="8" class="text-center ${this.edCls(e, 'points')}">
             <input type="number" step="0.25" class="cell-edit text-center inp-pts ${this.edInpCls(e, 'points')}" style="font-weight:700" value="${Number(t.points)}" ${dis} oninput="ModalKPI.onPtsChange(this, ${idx})" />
           </td>
 
-          <!-- [9] SL (%) chiếm 20% -->
           <td data-col="9" class="text-center ${this.edCls(e, 'sl')}">
             <input type="number" step="0.01" min="0" max="100" class="pct-input inp-sl ${this.edInpCls(e, 'sl')}" value="${e.sl}" ${dis} oninput="ModalKPI.onRowChange(this, 'sl')" />
             <div class="preset-mini">
@@ -272,7 +322,6 @@ window.ModalKPI = {
             </div>
           </td>
 
-          <!-- [10] CL (%) chiếm 65% -->
           <td data-col="10" class="text-center ${this.edCls(e, 'cl')}">
             <input type="number" step="0.01" min="0" max="100" class="pct-input inp-cl ${this.edInpCls(e, 'cl')}" value="${e.cl}" ${dis} oninput="ModalKPI.onRowChange(this, 'cl')" />
             <div class="preset-mini">
@@ -282,7 +331,6 @@ window.ModalKPI = {
             </div>
           </td>
 
-          <!-- [11] TĐ (%) chiếm 15% -->
           <td data-col="11" class="text-center ${this.edCls(e, 'td')}">
             <input type="number" step="0.01" min="0" max="100" class="pct-input inp-td ${this.edInpCls(e, 'td')}" value="${e.td}" ${dis} oninput="ModalKPI.onRowChange(this, 'td')" />
             <div class="preset-mini">
@@ -292,17 +340,14 @@ window.ModalKPI = {
             </div>
           </td>
 
-          <!-- [12] KPI (%) -->
           <td data-col="12" class="text-center ${this.edCls(e, 'kpi')}">
             <input type="number" step="0.01" class="pct-compact inp-kpi ${this.edInpCls(e, 'kpi')}" style="color:#1d4ed8" value="${kpiVal.toFixed(2)}" ${dis} oninput="ModalKPI.onManualKpiChange(this, ${idx})" />
           </td>
 
-          <!-- [13] Điểm đạt -->
           <td data-col="13" class="text-center ${this.edCls(e, 'score')}">
             <input type="number" step="0.01" class="pct-compact inp-score ${this.edInpCls(e, 'score')}" style="color:#059669" value="${scoreVal.toFixed(2)}" ${dis} oninput="ModalKPI.onManualScoreChange(this)" />
           </td>
 
-          <!-- [14a] Upload ảnh (không rơi dòng) -->
           <td data-col="14" class="${this.edCls(e, 'ev')}">
             <div class="ev-upload-cell">
               <label class="btn btn-file ev-up-btn ${this.isLocked ? "hidden" : ""}">
@@ -313,7 +358,6 @@ window.ModalKPI = {
             </div>
           </td>
 
-          <!-- [14b] Nơi lưu ở đâu -->
           <td data-col="14" class="${this.edCls(e, 'loc')}">
             <textarea class="cell-edit auto-grow inp-loc ${this.edInpCls(e, 'loc')}" ${dis} placeholder="Nơi lưu trữ..." oninput="ModalKPI.autoGrow(this);ModalKPI.onLocChange(this, '${this.esc(key)}', this.value)">${this.esc(e.storageLoc || "")}</textarea>
           </td>
@@ -473,7 +517,7 @@ window.ModalKPI = {
   },
 
   quickFillAll(pct) {
-    if (this.isLocked) return;
+    if (this.isLocked) return window.App.toast("Kỳ này đã bị khóa hoặc đã duyệt!", "error");
     this.tasks.forEach((t, idx) => {
       const key = t.code || `ROW_${idx}`;
       this.entries[key] = this.entries[key] || { storageLoc: t.storageNote || "", evidences: [] };
@@ -502,19 +546,26 @@ window.ModalKPI = {
     document.getElementById("kpi-modal-axis-bar").innerHTML =
       window.APP_CONFIG.AXES.map(a => `<div class="axis-chip">${a.id}: <b>${byAxis[a.id].toFixed(2)}</b>/${a.maxPoints}đ</div>`).join("");
     document.getElementById("kpi-modal-totals").innerHTML =
-      `Tổng điểm Phần B: <span style="color:#059669;font-size:1.15rem">${totalB.toFixed(2)} / 70,00 điểm</span> &nbsp;|&nbsp; Mức Vượt: ${exceedCount}/${this.tasks.length} việc`;
+      `Tổng điểm Phần B: <span style="color:#059669;font-size:1.1rem">${totalB.toFixed(2)} / 70,00 điểm</span> &nbsp;|&nbsp; Mức Vượt: ${exceedCount}/${this.tasks.length} việc`;
     return { byAxis, totalB, exceedCount };
   },
 
   async savePeriodKPI() {
-    if (this.isLocked) return window.App.toast("Kỳ này đã bị khóa!", "error");
+    if (this.isLocked) return window.App.toast("Kỳ này đã bị khóa hoặc đã duyệt!", "error");
     const sum = this.recalcSummary();
     await window.DataService.saveUserTasks(window.App.targetUser.id, this.tasks);
     await window.DataService.savePeriodKPI(window.App.targetUser.id, this.currentPeriodId, {
-      entries: this.entries, totalB: sum.totalB, byAxis: sum.byAxis, updatedAt: new Date().toISOString()
+      entries: this.entries,
+      totalB: sum.totalB,
+      byAxis: sum.byAxis,
+      ...this.periodMeta,
+      updatedAt: new Date().toISOString()
     });
     window.App.toast(`Đã lưu bảng 14 cột (${sum.totalB.toFixed(2)}/70đ)!`, "success");
-    window.YearlySummary.render();
+    window.App.refreshChoiceScores();
+    if (window.YearlySummary && !document.getElementById("yearly-modal").classList.contains("hidden")) {
+      window.YearlySummary.render();
+    }
   },
 
   safeId(str) { return String(str).replace(/[^a-zA-Z0-9_-]/g, "_"); },
