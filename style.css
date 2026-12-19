@@ -274,11 +274,27 @@ input, select, textarea { padding: 7px 9px; border: 1px solid var(--border); bor
 .kpi-16-fit { table-layout: fixed; width: 100%; min-width: 1480px; }
 .kpi-16-fit thead tr:nth-child(2) th { background: #eff6ff; color: #1e40af; font-size: 0.82em; }
 
-/* MÀU TRẮNG - XÁM MỜ LUÂN PHIÊN THEO TỪNG CÔNG VIỆC (3 HÀNG CON / 1 VIỆC) */
+/* MÀU TRẮNG - XÁM MỜ LUÂN PHIÊN THEO TỪNG CÔNG VIỆC */
 tr.kpi-task-even td { background-color: #ffffff; }
 tr.kpi-task-odd td  { background-color: #f1f5f9; }
 tr.kpi-sub-last td  { border-bottom: 2px solid #94a3b8 !important; }
 #kpi-14-tbody tr:hover td { background-color: #e0f2fe; }
+
+/* KHÓA HÀNG & Ổ KHÓA 🔒 TỪNG HÀNG */
+td.row-locked-cell { background-color: #fef2f2 !important; }
+.row-lock-badge {
+  display: inline-block; margin-top: 3px; padding: 2px 6px; border-radius: 6px;
+  font-size: 10.5px; font-weight: 800; background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5;
+}
+.btn-row-lock {
+  width: 100%; margin-top: 2px; padding: 2px 5px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
+  cursor: pointer; border: 1px solid #93c5fd; background: #eff6ff; color: #1e40af;
+}
+.btn-row-lock:hover { background: #dbeafe; }
+.btn-row-lock.is-locked {
+  border-color: #fca5a5; background: #fee2e2; color: #b91c1c;
+}
+.btn-row-lock.is-locked:hover { background: #fecaca; }
 
 .kpi-table:not(.kpi-16-fit) tbody tr:nth-child(odd)  { background-color: #ffffff; }
 .kpi-table:not(.kpi-16-fit) tbody tr:nth-child(even) { background-color: #f1f5f9; }
@@ -294,7 +310,7 @@ tr.kpi-sub-last td  { border-bottom: 2px solid #94a3b8 !important; }
   padding: 3px 4px; font-family: inherit; line-height: 1.38;
   color: #0f172a; border-radius: 4px; resize: none; overflow: hidden;
 }
-.cell-edit:hover { border-color: #94a3b8; background: rgba(255,255,255,0.75); }
+.cell-edit:hover:not(:disabled) { border-color: #94a3b8; background: rgba(255,255,255,0.75); }
 .cell-edit:focus { border-color: var(--primary); background: #fef9c3; color: #b91c1c; font-weight: 700; outline: none; }
 
 td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2px #d97706; }
@@ -341,8 +357,9 @@ td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2
   resize: none; overflow: hidden;
 }
 .hint-teacher-inp:focus { border-color: #2563eb; background: #fef9c3; outline: none; }
+.hint-teacher-inp:disabled { background: #f1f5f9; color: #64748b; cursor: not-allowed; }
 
-/* CỘT 11: PHÂN SỐ DỌC [TỬ] / [MẪU] TỰ MỌC BÊN PHẢI */
+/* CỘT 11: PHÂN SỐ DỌC TRỐNG [ ] / [ ] TỰ MỌC BÊN PHẢI */
 .col11-stack { display: flex; flex-direction: column; gap: 4px; }
 .formula-wrap { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; font-size: 11.5px; }
 .formula-lbl { font-weight: 800; color: #1e3a8a; min-width: 54px; }
@@ -358,23 +375,18 @@ td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2
 .frac-plus { font-weight: 800; color: #475569; font-size: 12px; }
 .frac-item {
   display: inline-flex; flex-direction: column; align-items: center; gap: 2px;
-  padding: 2px 3px; border-radius: 5px; background: rgba(255,255,255,0.85); border: 1px solid #cbd5e1;
+  padding: 2px 3px; border-radius: 5px; background: #ffffff; border: 1px solid #94a3b8;
 }
-.frac-item-trail { border-style: dashed; background: rgba(255,255,255,0.5); opacity: 0.85; }
+.frac-item-trail { border-style: dashed; border-color: #cbd5e1; background: rgba(255,255,255,0.7); }
 .frac-num, .frac-den {
-  width: 44px !important; padding: 1px 2px !important; text-align: center;
+  width: 44px !important; height: 20px; padding: 1px 2px !important; text-align: center;
   font-size: 11.5px !important; font-weight: 700; border: 1px solid transparent;
   background: transparent; color: #0f172a; border-radius: 3px;
 }
 .frac-num:focus, .frac-den:focus { border-color: #2563eb; background: #fef9c3; color: #b91c1c; outline: none; }
+.frac-num:disabled, .frac-den:disabled { background: #f1f5f9; color: #64748b; cursor: not-allowed; }
 .frac-bar { width: 100%; height: 2px; background: #334155; border-radius: 1px; }
 .formula-div { font-weight: 800; color: #0369a1; font-size: 12px; margin-left: 2px; }
-
-/* Ẩn mũi tên tăng giảm nhỏ trong ô phân số cho gọn mắt */
-.frac-num::-webkit-outer-spin-button, .frac-num::-webkit-inner-spin-button,
-.frac-den::-webkit-outer-spin-button, .frac-den::-webkit-inner-spin-button {
-  -webkit-appearance: none; margin: 0;
-}
 
 /* CỘT 12, 13, 14, 15 */
 .calc-val-pill { display: inline-block; font-weight: 800; font-size: 12px; padding: 2px 5px; border-radius: 5px; }
@@ -394,13 +406,14 @@ td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2
 .ev-chip { display: inline-flex; align-items: center; gap: 3px; background: #fff; border: 1px solid #94a3b8; border-radius: 5px; padding: 2px 5px; font-size: 11px; cursor: pointer; }
 .ev-chip img { width: 24px; height: 24px; object-fit: cover; border-radius: 3px; }
 
-/* BIỂU MẪU 07 FULL Ô & TÍCH XANH */
+/* BIỂU MẪU 07 FULL Ô & KHÓA TỪNG HÀNG */
 .cc-table td.cc-score-td { padding: 0 !important; vertical-align: middle !important; height: 42px; }
 .cc-cell-wrap {
   display: flex; align-items: center; justify-content: center;
   width: 100%; height: 100%; min-height: 42px; padding: 2px 4px; gap: 4px;
 }
 .cc-cell-wrap.cc-approved-cell { background-color: #ecfdf5; }
+.cc-cell-wrap.cc-locked-self { background-color: #fef2f2; }
 .cc-full-inp {
   width: 100%; height: 36px; border: 1px solid transparent; background: transparent;
   text-align: center; font-weight: 700; font-size: 0.96rem; color: #0f172a; border-radius: 4px;
@@ -408,7 +421,12 @@ td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2
 .cc-full-inp:hover:not(:disabled) { border-color: #60a5fa; background: #eff6ff; }
 .cc-full-inp:focus { border-color: #2563eb; background: #fef9c3; color: #b91c1c; outline: none; }
 .cc-full-inp:disabled { color: #334155; cursor: not-allowed; opacity: 0.9; }
-.cc-check-badge { font-size: 1rem; flex-shrink: 0; line-height: 1; }
+.cc-check-badge { font-size: 0.95rem; flex-shrink: 0; line-height: 1; }
+.cc-lock-btn {
+  border: 1px solid #cbd5e1; background: #fff; border-radius: 5px; padding: 2px 5px;
+  font-size: 0.82rem; cursor: pointer; flex-shrink: 0; line-height: 1.2;
+}
+.cc-lock-btn:hover { background: #dbeafe; border-color: #60a5fa; }
 .cc-group-row td { background: #e0e7ff !important; font-weight: 800; color: #1e3a8a; }
 .cc-total-row td { background: #dcfce7 !important; font-weight: 900; color: #065f46; font-size: 1rem; }
 
