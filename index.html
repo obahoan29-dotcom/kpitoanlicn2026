@@ -12,7 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
-  <!-- TRANG CHỦ PORTAL (MẶC ĐỊNH PHÓNG 70% TRONG CSS) -->
+  <!-- TRANG CHỦ PORTAL (MẶC ĐỊNH 100%) -->
   <div class="portal-shell">
     <header id="portal-top-banner" class="portal-banner">
       <div class="banner-inner">
@@ -67,7 +67,6 @@
       </div>
       <div id="portal-depts-grid" class="depts-grid"></div>
 
-      <!-- BƯỚC 2: XÒE DANH SÁCH GIÁO VIÊN TRONG TỔ ĐÃ CHỌN -->
       <div id="dept-members-drawer" class="dept-members-drawer hidden"></div>
     </section>
   </div>
@@ -111,7 +110,7 @@
     </div>
   </div>
 
-  <!-- MODAL TRUNG TÂM: ĐIỀN TIÊU CHÍ CHUNG 30 - KPI CÔNG VIỆC 70 (CÓ NÚT TẮT X Ở GÓC TRÊN PHẢI) -->
+  <!-- MODAL TRUNG TÂM: ĐIỀN TIÊU CHÍ CHUNG 30 - KPI CÔNG VIỆC 70 -->
   <div id="choice-modal" class="modal-backdrop hidden" style="z-index:115">
     <div class="modal-box choice-modal-box">
       <div class="modal-header">
@@ -135,14 +134,12 @@
         </div>
       </div>
 
-      <!-- THANH CHỌN HỒ SƠ DÀNH CHO TỔ TRƯỞNG / HIỆU TRƯỞNG / ADMIN -->
       <div id="choice-reviewer-bar" class="choice-reviewer-bar hidden">
         <span style="font-weight:700;color:#1e3a8a">🔎 Chọn hồ sơ duyệt / chấm:</span>
         <select id="choice-dept-filter" class="select-compact hidden"></select>
         <select id="choice-target-select" class="select-compact" style="flex:1;min-width:220px"></select>
       </div>
 
-      <!-- 2 TÙY CHỌN CHÍNH -->
       <div class="choice-cards-grid">
         <button type="button" class="choice-option-card choice-card-blue" onclick="App.chooseOptionCommon30()">
           <div class="choice-opt-num">1</div>
@@ -158,14 +155,13 @@
           <div class="choice-opt-num">2</div>
           <div class="choice-opt-body">
             <div class="choice-opt-title">2. Chấm điểm KPI Danh mục công việc (70 điểm)</div>
-            <div class="choice-opt-desc">Mở modal <b>CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO</b> (Upload File mẫu 02 • Bảng 16 cột • Tổ &amp; HT chấm)</div>
+            <div class="choice-opt-desc">Mở modal <b>CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO</b> (Upload File mẫu 02 • Bảng 16 cột • Phân số dọc)</div>
             <div id="choice-score-b" class="choice-opt-badge">Đang tải điểm B...</div>
           </div>
           <div class="choice-opt-arrow">➜</div>
         </button>
       </div>
 
-      <!-- THANH TIỆN ÍCH NHANH BÊN DƯỚI -->
       <div class="choice-footer-actions">
         <button class="btn btn-glass-cyan btn-sm" onclick="App.openSubModal('yearly-modal')">📊 Tổng hợp năm &amp; Xếp loại NĐ 233</button>
         <button id="choice-btn-approval" class="btn btn-glass-emerald btn-sm hidden" onclick="App.openSubModal('approval-modal')">✅ Bảng Phê duyệt Tổ / Toàn trường</button>
@@ -175,32 +171,36 @@
     </div>
   </div>
 
-  <!-- MODAL PHẦN 2: CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO (16 CỘT) -->
+  <!-- MODAL PHẦN 2: CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO (100% MÀN HÌNH, CỠ CHỮ 80%) -->
   <div id="kpi-modal" class="workspace-fullscreen hidden" style="z-index:120">
-    <div class="ws-toolbar-rich">
+    <!-- THANH TOP THU GỌN CÂN ĐỐI 2 HÀNG SẮC NÉT -->
+    <div class="ws-toolbar-rich ws-toolbar-compact">
       <div class="ws-top-row">
         <div class="ws-brand">
-          <button class="btn btn-glass-slate btn-sm" onclick="App.backFromMain()">⬅️ Back</button>
-          <b id="kpi-modal-title">CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO</b>
+          <button class="btn btn-glass-slate btn-xs" onclick="App.backFromMain()">⬅️ Back</button>
+          <b id="kpi-modal-title" style="font-size:0.96rem">CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO</b>
           <span id="kpi-modal-subtitle" class="ws-user-pill"></span>
         </div>
-        <div id="reviewer-bar" class="btn-group hidden">
-          <span style="font-weight:700;color:#1e3a8a">🔎 Hồ sơ:</span>
-          <select id="target-user-select" class="select-compact"></select>
-          <button class="btn btn-glass-slate btn-xs" onclick="App.openChangePw()">🔑 Đổi MK</button>
-          <button class="btn btn-glass-amber btn-xs" onclick="DataService.exportFullBackupJSON()">💾 Lưu JSON</button>
+
+        <div class="btn-group">
+          <div id="reviewer-bar" class="btn-group hidden">
+            <span style="font-weight:700;color:#1e3a8a;font-size:0.84rem">🔎 Hồ sơ:</span>
+            <select id="target-user-select" class="select-compact select-xs"></select>
+          </div>
+          <button id="btn-kpi-dropdown" class="btn btn-glass-cyan btn-xs">📅 Chọn Quý ▾</button>
+          <button id="btn-col-toggle" class="btn btn-glass-slate btn-xs">👁️ Ẩn/Hiện cột ▾</button>
+          <button class="btn btn-glass-blue btn-xs" onclick="ModalKPI.savePeriodKPI()">💾 Lưu KPI</button>
         </div>
       </div>
 
-      <!-- THANH TOP NÚT CHỨC NĂNG TÔ MÀU BÓNG MỜ -->
       <div class="ws-actions-wrap">
         <div class="ws-actions-left">
-          <label class="btn btn-glass-blue btn-file" title="Upload File mẫu 02 (.docx / .xlsx / .csv / .json)">
-            📤 Upload File mẫu 02
+          <label class="btn btn-glass-blue btn-xs btn-file" title="Upload File mẫu 02 (.docx / .xlsx / .csv / .json)">
+            📤 File mẫu 02
             <input type="file" id="upload-file1-input" accept=".docx,.xlsx,.xls,.csv,.json" hidden />
           </label>
 
-          <select id="template-selector" class="select-compact select-glass">
+          <select id="template-selector" class="select-compact select-glass select-xs">
             <option value="">-- Mẫu QĐ 195 --</option>
             <option value="hoan_tp">Tổ phó Toán (21 việc - Hoan)</option>
             <option value="gv_bac4">GV THPT Bậc 4 (15 việc)</option>
@@ -216,32 +216,26 @@
             <option value="vt_vcht14">Văn thư (7 việc)</option>
           </select>
 
-          <div class="dropdown-wrap">
-            <button id="btn-kpi-dropdown" class="btn btn-glass-cyan">📅 Chọn Quý ▾</button>
-            <div id="kpi-period-dropdown" class="dropdown-menu hidden"></div>
-          </div>
-
-          <div class="dropdown-wrap">
-            <button id="btn-col-toggle" class="btn btn-glass-slate">👁️ Ẩn/Hiện cột ▾</button>
-            <div id="col-toggle-menu" class="dropdown-menu hidden" style="min-width:255px"></div>
-          </div>
-
-          <button class="btn btn-glass-rose" onclick="ModalKPI.quickFillAll(90)">⚡ Đạt 90%</button>
-          <button class="btn btn-glass-emerald" onclick="ModalKPI.quickFillAll(100)">🌟 Vượt 100%</button>
-          <button id="btn-kpi-update-hints" class="btn btn-glass-amber hidden" title="Lưu gợi ý SL/CL/TĐ ở Cột 10 để hiện cho mọi giáo viên" onclick="ModalKPI.updateAdminHints()">📢 Update gợi ý Cột 10</button>
-          <button class="btn btn-glass-cyan" onclick="App.openSubModal('common-modal')">📋 Tiêu chí chung (30đ)</button>
-          <button class="btn btn-glass-cyan" onclick="App.openSubModal('yearly-modal')">📊 Tổng hợp năm</button>
-          <button id="btn-kpi-approval" class="btn btn-glass-emerald hidden" onclick="App.openSubModal('approval-modal')">✅ Duyệt Tổ/Trường</button>
-          <button id="btn-kpi-admin" class="btn btn-glass-dark hidden" onclick="App.openSubModal('admin-modal')">👑 Admin</button>
-          <button class="btn btn-glass-blue" onclick="ModalKPI.savePeriodKPI()">💾 Lưu KPI</button>
+          <button class="btn btn-glass-rose btn-xs" onclick="ModalKPI.quickFillAll(90)">⚡ Đạt 90%</button>
+          <button class="btn btn-glass-emerald btn-xs" onclick="ModalKPI.quickFillAll(100)">🌟 Vượt 100%</button>
+          <button id="btn-kpi-update-hints" class="btn btn-glass-amber btn-xs hidden" title="Đồng bộ gợi ý Cột 10 & Cột 11 cho mọi giáo viên" onclick="ModalKPI.updateAdminHints(true)">📢 Đồng bộ gợi ý</button>
         </div>
 
         <div class="ws-actions-right">
-          <button class="btn btn-glass-amber" onclick="ModalKPI.toggleGuidePane()">📖 Xem hướng dẫn / PDF</button>
-          <button class="btn btn-glass-violet" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả ▾</button>
+          <button class="btn btn-glass-cyan btn-xs" onclick="App.openSubModal('common-modal')">📋 30 điểm</button>
+          <button class="btn btn-glass-cyan btn-xs" onclick="App.openSubModal('yearly-modal')">📊 Tổng hợp năm</button>
+          <button id="btn-kpi-approval" class="btn btn-glass-emerald btn-xs hidden" onclick="App.openSubModal('approval-modal')">✅ Duyệt</button>
+          <button id="btn-kpi-admin" class="btn btn-glass-dark btn-xs hidden" onclick="App.openSubModal('admin-modal')">👑 Admin</button>
+          <button class="btn btn-glass-slate btn-xs" onclick="App.openChangePw()">🔑 Đổi MK</button>
+          <button class="btn btn-glass-amber btn-xs" onclick="ModalKPI.toggleGuidePane()">📖 HD / PDF</button>
+          <button class="btn btn-glass-violet btn-xs" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả ▾</button>
         </div>
       </div>
     </div>
+
+    <!-- ĐẶT MENU DROPDOWN NGOÀI TOOLBAR ĐỂ NỔI TRÊN LỚP TRÊN CÙNG (KHÔNG BAO GIỜ BỊ ĐÈ DƯỚI TIÊU ĐỀ) -->
+    <div id="kpi-period-dropdown" class="dropdown-menu hidden"></div>
+    <div id="col-toggle-menu" class="dropdown-menu hidden" style="min-width:255px"></div>
 
     <!-- NỬA TRÊN: XEM FILE 8 / PDF TRỰC TIẾP -->
     <div id="kpi-guide-pane" class="guide-split-top hidden">
@@ -256,34 +250,34 @@
       <div id="kpi-guide-content" class="guide-scroll-body"></div>
     </div>
 
-    <div id="kpi-modal-axis-bar" class="axis-badges" style="padding:6px 12px 2px;margin-bottom:0"></div>
+    <div id="kpi-modal-axis-bar" class="axis-badges" style="padding:5px 12px 2px;margin-bottom:0"></div>
 
-    <!-- BẢNG 16 CỘT MỚI (MẶC ĐỊNH ẨN CỘT 2, 5, 7, 9) -->
+    <!-- BẢNG 16 CỘT CỠ CHỮ 80% -->
     <div class="ws-body" style="padding-top:4px">
       <div class="table-scroll" style="height:100%">
-        <table class="kpi-table kpi-16-fit" id="kpi-14-table">
+        <table class="kpi-table kpi-16-fit kpi-table-80" id="kpi-14-table">
           <thead>
             <tr>
-              <th rowspan="2" data-col="1" style="width:44px"><div class="col-num">[1]</div>STT</th>
-              <th rowspan="2" data-col="2" style="width:62px"><div class="col-num">[2]</div>Trục</th>
-              <th rowspan="2" data-col="3" style="width:88px"><div class="col-num">[3]</div>Mã SP</th>
-              <th rowspan="2" data-col="4" style="width:210px"><div class="col-num">[4]</div>Nhiệm vụ</th>
-              <th rowspan="2" data-col="5" style="width:155px"><div class="col-num">[5]</div>Sản phẩm đầu ra</th>
-              <th rowspan="2" data-col="6" style="width:150px"><div class="col-num">[6]</div>Số lượng, ĐVT</th>
-              <th rowspan="2" data-col="7" style="width:155px"><div class="col-num">[7]</div>SL, CL, Tiến độ</th>
-              <th rowspan="2" data-col="8" style="width:74px"><div class="col-num">[8]</div>Điểm giao</th>
-              <th rowspan="2" data-col="9" style="width:170px"><div class="col-num">[9]</div>Kết quả và căn cứ chấm</th>
-              <th rowspan="2" data-col="10" style="width:215px"><div class="col-num">[10]</div>Phân loại kết quả<div class="th-note">SL / CL / TĐ &amp; Gợi ý</div></th>
-              <th rowspan="2" data-col="11" style="width:315px"><div class="col-num">[11]</div>Mức chấm (Chi tiết)<div class="th-note">Công thức tự mọc ô ÷ N</div></th>
-              <th rowspan="2" data-col="12" style="width:84px"><div class="col-num">[12]</div>Mức chấm (%)</th>
-              <th rowspan="2" data-col="13" style="width:90px"><div class="col-num">[13]</div>Đóng góp KPI</th>
-              <th rowspan="2" data-col="14" style="width:86px"><div class="col-num">[14]</div>KPI tổng hợp</th>
-              <th rowspan="2" data-col="15" style="width:136px"><div class="col-num">[15]</div>Điểm đạt<div class="th-note">Tự / Tổ / HT</div></th>
-              <th colspan="2" data-col="16" style="width:255px"><div class="col-num">[16]</div>Minh chứng / nơi lưu</th>
+              <th rowspan="2" data-col="1" style="width:40px"><div class="col-num">[1]</div>STT</th>
+              <th rowspan="2" data-col="2" style="width:54px"><div class="col-num">[2]</div>Trục</th>
+              <th rowspan="2" data-col="3" style="width:80px"><div class="col-num">[3]</div>Mã SP</th>
+              <th rowspan="2" data-col="4" style="width:190px"><div class="col-num">[4]</div>Nhiệm vụ</th>
+              <th rowspan="2" data-col="5" style="width:140px"><div class="col-num">[5]</div>Sản phẩm đầu ra</th>
+              <th rowspan="2" data-col="6" style="width:135px"><div class="col-num">[6]</div>Số lượng, ĐVT</th>
+              <th rowspan="2" data-col="7" style="width:140px"><div class="col-num">[7]</div>SL, CL, Tiến độ</th>
+              <th rowspan="2" data-col="8" style="width:66px"><div class="col-num">[8]</div>Điểm giao</th>
+              <th rowspan="2" data-col="9" style="width:185px"><div class="col-num">[9]</div>Kết quả và căn cứ chấm</th>
+              <th rowspan="2" data-col="10" style="width:230px"><div class="col-num">[10]</div>Phân loại kết quả<div class="th-note">SL / CL / TĐ &amp; Gợi ý</div></th>
+              <th rowspan="2" data-col="11" style="width:320px"><div class="col-num">[11]</div>Mức chấm (Chi tiết)<div class="th-note">Phân số tự mọc ÷ N</div></th>
+              <th rowspan="2" data-col="12" style="width:76px"><div class="col-num">[12]</div>Mức chấm (%)</th>
+              <th rowspan="2" data-col="13" style="width:80px"><div class="col-num">[13]</div>Đóng góp KPI</th>
+              <th rowspan="2" data-col="14" style="width:78px"><div class="col-num">[14]</div>KPI tổng hợp</th>
+              <th rowspan="2" data-col="15" style="width:124px"><div class="col-num">[15]</div>Điểm đạt<div class="th-note">Tự / Tổ / HT</div></th>
+              <th colspan="2" data-col="16" style="width:230px"><div class="col-num">[16]</div>Minh chứng / nơi lưu</th>
             </tr>
             <tr>
-              <th data-col="16" style="width:92px">Upload ảnh</th>
-              <th data-col="16" style="width:163px">Nơi lưu ở đâu</th>
+              <th data-col="16" style="width:86px">Upload ảnh</th>
+              <th data-col="16" style="width:144px">Nơi lưu ở đâu</th>
             </tr>
           </thead>
           <tbody id="kpi-14-tbody"></tbody>
@@ -295,8 +289,9 @@
       <div id="kpi-modal-totals" class="totals-summary"></div>
       <div id="kpi-approval-bar" class="btn-group"></div>
       <div class="btn-group">
-        <button class="btn btn-glass-slate btn-sm" onclick="ModalKPI.addRow()">➕ Thêm dòng</button>
-        <button class="btn btn-glass-blue btn-sm" onclick="ModalKPI.savePeriodKPI()">💾 Lưu toàn bộ kết quả &amp; Danh mục</button>
+        <button class="btn btn-glass-slate btn-xs" onclick="ModalKPI.addRow()">➕ Thêm dòng</button>
+        <button class="btn btn-glass-amber btn-xs" onclick="DataService.exportFullBackupJSON()">💾 Lưu JSON</button>
+        <button class="btn btn-glass-blue btn-xs" onclick="ModalKPI.savePeriodKPI()">💾 Lưu toàn bộ KPI</button>
       </div>
     </div>
   </div>
