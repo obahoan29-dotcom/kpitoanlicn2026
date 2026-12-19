@@ -1,5 +1,5 @@
 window.ModalKPI = {
-  currentPeriodId: "Q1_T9_10_11_2026",
+  currentPeriodId: null,
   tasks: [],
   entries: {},
   adminHints: {},
@@ -35,6 +35,7 @@ window.ModalKPI = {
   ],
 
   initDropdown() {
+    this.currentPeriodId = this.currentPeriodId || window.APP_CONFIG.getCurrentQuarterInfo().periodId;
     const btn = document.getElementById("btn-kpi-dropdown");
     const menu = document.getElementById("kpi-period-dropdown");
     btn?.addEventListener("click", async (e) => {
@@ -90,7 +91,7 @@ window.ModalKPI = {
       const hide = this.hiddenCols.has(c);
       table.querySelectorAll(`[data-col="${c}"]`).forEach(el => el.classList.toggle("col-hidden", hide));
     }
-    setTimeout(() => this.autoGrowAll(), 20);
+    setTimeout(() => this.autoGrowAll(), 25);
   },
 
   initColumnResizers() {
@@ -169,10 +170,28 @@ window.ModalKPI = {
     return false;
   },
 
+  renderPeriodLockBanner(periodLabel) {
+    let banner = document.getElementById("kpi-period-lock-banner");
+    const axisBar = document.getElementById("kpi-modal-axis-bar");
+    if (!banner && axisBar && axisBar.parentNode) {
+      banner = document.createElement("div");
+      banner.id = "kpi-period-lock-banner";
+      axisBar.parentNode.insertBefore(banner, axisBar);
+    }
+    if (!banner) return;
+    if (this.isPeriodLockedForUser) {
+      banner.className = "kpi-lock-alert-banner";
+      banner.innerHTML = `🔒 <b>${periodLabel}</b> hiện đang ở trạng thái <b>BỊ ADMIN KHÓA</b> nên giáo viên chỉ được xem, chưa thể nhập Cột 10 / Cột 11. (Đăng nhập Admin Tối cao → mục <i>Đóng / Mở 4 Quý KPI</i> → bấm <b>🔓 Mở khóa kỳ</b> để cho phép nhập liệu).`;
+    } else {
+      banner.className = "hidden";
+      banner.innerHTML = "";
+    }
+  },
+
   async open(periodId) {
     document.getElementById("kpi-period-dropdown")?.classList.add("hidden");
     document.getElementById("col-toggle-menu")?.classList.add("hidden");
-    this.currentPeriodId = periodId || this.currentPeriodId || window.APP_CONFIG.PERIODS[0].id;
+    this.currentPeriodId = periodId || this.currentPeriodId || window.APP_CONFIG.getCurrentQuarterInfo().periodId;
     const periodObj = window.APP_CONFIG.PERIODS.find(p => p.id === this.currentPeriodId) || window.APP_CONFIG.PERIODS[0];
     const targetUser = window.App.targetUser;
     const locks = await window.DataService.getPeriodLocks();
@@ -194,6 +213,7 @@ window.ModalKPI = {
     document.getElementById("kpi-modal-subtitle").innerText =
       `${targetUser.fullName} (${targetUser.jobTitle || "Giáo viên"})${this.periodMeta.principalApproved ? " [🔒 HT đã duyệt]" : this.periodMeta.deptApproved ? " [🔒 Tổ đã duyệt]" : ""}${this.isPeriodLockedForUser ? " [🔒 Kỳ đã khóa]" : ""}`;
 
+    this.renderPeriodLockBanner(periodObj.label);
     document.getElementById("btn-kpi-update-hints")?.classList.toggle("hidden", !this.isAdminUser());
     this.renderApprovalBar();
     this.renderTable();
@@ -206,7 +226,6 @@ window.ModalKPI = {
     const bar = document.getElementById("kpi-approval-bar");
     if (!bar) return;
     const role = window.App.currentUser.role;
-    // Giáo viên KHÔNG thấy nút duyệt nào
     if (role === "teacher") {
       bar.innerHTML = "";
       return;
@@ -288,7 +307,6 @@ window.ModalKPI = {
       this.periodMeta.principalApproved = next;
       this.periodMeta.principalApprovedBy = next ? window.App.currentUser.fullName : "";
       if (!next) {
-        // Khi HT / Admin bỏ duyệt tất cả -> mở khóa cả Tổ trước đó để GV sửa
         this.periodMeta.deptApproved = false;
         this.periodMeta.deptApprovedBy = "";
       }
@@ -363,14 +381,24 @@ window.ModalKPI = {
     setTimeout(() => this.autoGrowAll(), 25);
   },
 
+  // Tự động giãn chiều cao ô chữ Cột 4..7, 10, 16 để không bao giờ bị che chữ
   autoGrow(el) {
     if (!el) return;
     el.style.height = "auto";
-    el.style.height = (el.scrollHeight + 4) + "px";
+    el.style.height = Math.max(el.scrollHeight + 6, 42) + "px";
+  },
+
+  // Tự động giãn chiều rộng ô số Tử / Mẫu / % Cột 11 theo độ dài số vừa nhập
+  autoFitNumInput(el, minPx = 54) {
+    if (!el) return;
+    const len = String(el.value || "").length;
+    el.style.width = Math.max(minPx, len * 11 + 26) + "px";
   },
 
   autoGrowAll() {
     document.querySelectorAll("#kpi-14-tbody textarea.auto-grow").forEach(el => this.autoGrow(el));
+    document.querySelectorAll("#kpi-14-tbody .frac-num, #kpi-14-tbody .frac-den").forEach(el => this.autoFitNumInput(el, 54));
+    document.querySelectorAll("#kpi-14-tbody .formula-mult-inp").forEach(el => this.autoFitNumInput(el, 52));
   },
 
   markEdited(el, key, fieldTag) {
@@ -465,11 +493,14 @@ window.ModalKPI = {
   },
 
   renderFracItemHtml(idx, subKey, fIdx, fr, isTrail, rowDis) {
+    const nW = Math.max(54, String(fr.num || "").length * 11 + 26);
+    const dW = Math.max(54, String(fr.den || "").length * 11 + 26);
+    const w = Math.max(nW, dW);
     return `
       <div class="frac-item ${isTrail ? "frac-item-trail" : ""}" data-fidx="${fIdx}">
-        <input type="text" inputmode="decimal" class="frac-num" value="${this.esc(fr.num)}" ${rowDis} oninput="ModalKPI.onFracInput(this, ${idx}, '${subKey}', ${fIdx}, 'num')" />
+        <input type="text" inputmode="decimal" class="frac-num" style="width:${w}px" value="${this.esc(fr.num)}" ${rowDis} oninput="ModalKPI.onFracInput(this, ${idx}, '${subKey}', ${fIdx}, 'num')" />
         <div class="frac-bar"></div>
-        <input type="text" inputmode="decimal" class="frac-den" value="${this.esc(fr.den)}" ${rowDis} oninput="ModalKPI.onFracInput(this, ${idx}, '${subKey}', ${fIdx}, 'den')" />
+        <input type="text" inputmode="decimal" class="frac-den" style="width:${w}px" value="${this.esc(fr.den)}" ${rowDis} oninput="ModalKPI.onFracInput(this, ${idx}, '${subKey}', ${fIdx}, 'den')" />
       </div>`;
   },
 
@@ -508,10 +539,7 @@ window.ModalKPI = {
       return this.SUB_META.map((sub, subIdx) => {
         const isFirst = subIdx === 0;
         const isLast = subIdx === 2;
-        const rowClasses = [
-          stripeCls,
-          isLast ? "kpi-sub-last" : ""
-        ].filter(Boolean).join(" ");
+        const rowClasses = [stripeCls, isLast ? "kpi-sub-last" : ""].filter(Boolean).join(" ");
 
         const adminHintVal = (this.adminHints[idx] && this.adminHints[idx][sub.key]) || "";
         const teacherVal = e[sub.key + "Hint"] ?? "";
@@ -520,9 +548,9 @@ window.ModalKPI = {
           ? `<div class="col10-stack">
                <div class="col10-head">
                  <span class="sub-tag ${sub.cls}">${sub.label}</span>
-                 <textarea class="hint-admin-inp auto-grow" data-idx="${idx}" data-sub="${sub.key}" rows="1" placeholder="Gợi ý ${sub.label} chung (tự đồng bộ)..." oninput="ModalKPI.autoGrow(this);ModalKPI.onAdminHintInput(this, ${idx}, '${sub.key}')">${this.esc(adminHintVal)}</textarea>
+                 <textarea class="hint-admin-inp auto-grow" data-idx="${idx}" data-sub="${sub.key}" rows="2" placeholder="Gợi ý ${sub.label} chung (tự đồng bộ)..." oninput="ModalKPI.autoGrow(this);ModalKPI.onAdminHintInput(this, ${idx}, '${sub.key}')">${this.esc(adminHintVal)}</textarea>
                </div>
-               <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="1" placeholder="Nội dung ${sub.label} của hồ sơ..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
+               <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="2" placeholder="Nội dung ${sub.label} của hồ sơ..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
              </div>`
           : `<div class="col10-stack">
                <div class="col10-head">
@@ -532,9 +560,9 @@ window.ModalKPI = {
                         <span class="hint-admin-text">💡 <i>${this.esc(adminHintVal)}</i></span>
                         ${rowLockedForUser ? "" : `<button type="button" class="hint-copy-btn" title="Chép gợi ý xuống ô nhập" onclick="ModalKPI.copyAdminHint(${idx}, '${sub.key}')">📋 Chép</button>`}
                       </div>`
-                   : `<span class="muted" style="font-size:11px;font-style:italic">Chưa có gợi ý Admin</span>`}
+                   : `<span class="muted" style="font-size:12.5px;font-style:italic">Chưa có gợi ý Admin</span>`}
                </div>
-               <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="1" ${rowDis} placeholder="Nhập nội dung ${sub.label} của bạn..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
+               <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="2" ${rowDis} placeholder="Nhập nội dung ${sub.label} của bạn..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
              </div>`;
 
         const multVal = Number(e[sub.key + "Mult"] ?? 90);
@@ -556,7 +584,6 @@ window.ModalKPI = {
           return `${fIdx > 0 ? `<span class="frac-plus">+</span>` : ""}${this.renderFracItemHtml(idx, sub.key, fIdx, fr, isTrail, rowDis)}`;
         }).join("");
 
-        // Khóa màu xanh nhỏ CHỈ hiện khi hàng bị khóa; hàng mở hiển thị bình thường; giáo viên KHÔNG thấy nút duyệt
         const lockBadgeHtml = anyLockIcon
           ? `<div class="green-lock-badge" title="Đã duyệt & khóa">🔒 ${isPrinLockedRow ? "HT" : "Tổ"}</div>`
           : "";
@@ -586,8 +613,8 @@ window.ModalKPI = {
                 </select>
               </td>
               <td rowspan="3" data-col="3" class="${this.edCls(e, 'code')}">
-                <input type="text" class="cell-edit inp-code ${this.edInpCls(e, 'code')}" style="font-weight:700" value="${this.esc(t.code)}" ${rowDis} oninput="ModalKPI.onTaskFieldChange(this, ${idx}, 'code', 'code')" />
-                <label style="font-size:11px;display:flex;align-items:center;gap:4px;margin-top:2px">
+                <input type="text" class="cell-edit inp-code ${this.edInpCls(e, 'code')}" style="font-weight:800" value="${this.esc(t.code)}" ${rowDis} oninput="ModalKPI.onTaskFieldChange(this, ${idx}, 'code', 'code')" />
+                <label style="font-size:12.5px;display:flex;align-items:center;gap:4px;margin-top:2px">
                   <input type="checkbox" ${t.isFocus ? "checked" : ""} ${rowDis} onchange="ModalKPI.onFocusChange(this, ${idx}, this.checked)" /> (*)
                 </label>
               </td>
@@ -604,7 +631,7 @@ window.ModalKPI = {
                 <textarea class="cell-edit auto-grow ${this.edInpCls(e, 'qualityProgress')}" ${rowDis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'qualityProgress', 'qualityProgress')">${this.esc(t.qualityProgress)}</textarea>
               </td>
               <td rowspan="3" data-col="8" class="text-center ${this.edCls(e, 'points')}">
-                <input type="number" step="0.25" class="cell-edit text-center inp-pts ${this.edInpCls(e, 'points')}" style="font-weight:800" value="${Number(t.points)}" ${rowDis} oninput="ModalKPI.onPtsChange(this, ${idx})" />
+                <input type="number" step="0.25" class="cell-edit text-center inp-pts ${this.edInpCls(e, 'points')}" style="font-weight:800;font-size:16.5px" value="${Number(t.points)}" ${rowDis} oninput="ModalKPI.onPtsChange(this, ${idx})" />
               </td>
               <td rowspan="3" data-col="9">
                 <div class="col9-merged-box" id="c9-${idx}">${this.buildCol9MergedHtml(idx, e)}</div>
@@ -640,7 +667,7 @@ window.ModalKPI = {
 
             ${isFirst ? `
               <td rowspan="3" data-col="14" class="text-center" style="vertical-align:middle">
-                <span class="calc-val-pill" style="color:#1e3a8a;background:#dbeafe;font-size:13px" id="c14-${idx}">${metrics.kpiTotal.toFixed(2)}%</span>
+                <span class="calc-val-pill" style="color:#1e3a8a;background:#dbeafe;font-size:16.5px" id="c14-${idx}">${metrics.kpiTotal.toFixed(2)}%</span>
               </td>
 
               <td rowspan="3" data-col="15" class="text-center ${anyLockIcon ? "row-locked-cell-green" : ""}" style="vertical-align:middle">
@@ -728,6 +755,8 @@ window.ModalKPI = {
     const clean = inputEl.value.replace(/,/g, ".").replace(/[^0-9.]/g, "");
     if (clean !== inputEl.value) inputEl.value = clean;
 
+    this.autoFitNumInput(inputEl, 54);
+
     const t = this.tasks[idx];
     const key = t.code || `ROW_${idx}`;
     const e = this.ensureEntryNormalized(key, t.storageNote);
@@ -788,6 +817,7 @@ window.ModalKPI = {
   async onMultInput(inputEl, idx, subKey) {
     const clean = inputEl.value.replace(/,/g, ".").replace(/[^0-9.]/g, "");
     if (clean !== inputEl.value) inputEl.value = clean;
+    this.autoFitNumInput(inputEl, 52);
     const t = this.tasks[idx];
     const key = t.code || `ROW_${idx}`;
     const e = this.ensureEntryNormalized(key, t.storageNote);
@@ -808,7 +838,10 @@ window.ModalKPI = {
     const next = cur >= 100 ? 90 : 100;
     e[subKey + "Mult"] = next;
     const inp = document.getElementById(`fmult-${idx}-${subKey}`);
-    if (inp) inp.value = next;
+    if (inp) {
+      inp.value = next;
+      this.autoFitNumInput(inp, 52);
+    }
     this.markEdited(inp, key, subKey + "Fracs");
     this.updateRowCalculatedCells(idx);
     if (this.isAdminUser()) {
