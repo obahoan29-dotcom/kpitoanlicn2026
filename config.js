@@ -48,7 +48,6 @@ window.APP_CONFIG = {
   DEFAULT_BANNER_IMG: DEFAULT_TOP_BANNER_SVG,
   DEFAULT_COVER_IMG: DEFAULT_COVER_PHOTO_SVG,
 
-  // Khi nào lập Supabase / Cloudinary / Drive thì điền vào đây (hiện để trống chạy hoàn toàn tại máy)
   SUPABASE_URL: "",
   SUPABASE_ANON_KEY: "",
   ADMIN_API_ENDPOINT: "/api/admin-users",
@@ -56,7 +55,15 @@ window.APP_CONFIG = {
   CLOUDINARY_UPLOAD_PRESET: "",
   GAS_DRIVE_WEBHOOK_URL: "",
 
-  // 12 CHỨC DANH CHUẨN QĐ 195
+  // TỰ ĐỘNG XÁC ĐỊNH QUÝ HIỆN TẠI THEO THỜI GIAN THỰC (20/12/2026 -> QUÝ II)
+  getCurrentQuarterInfo(date = new Date()) {
+    const m = date.getMonth() + 1; // 1..12
+    if (m >= 9 && m <= 11) return { quarterId: "Q1", periodId: "Q1_T9_10_11_2026" };
+    if (m === 12 || m <= 2) return { quarterId: "Q2", periodId: "Q2_T12_2026_02_2027" };
+    if (m >= 3 && m <= 5) return { quarterId: "Q3", periodId: "Q3_T3_5_2027" };
+    return { quarterId: "Q4", periodId: "Q4_T6_2027" };
+  },
+
   JOB_TITLES: [
     "Giáo viên",
     "Hiệu trưởng",
@@ -87,7 +94,6 @@ window.APP_CONFIG = {
     "Văn thư": "vt_vcht14"
   },
 
-  // 8 ĐƠN VỊ / TỔ CHUYÊN MÔN
   DEPARTMENTS: [
     { id: "BGH", name: "Ban Giám hiệu", icon: "👑", highlight: "gold", locked: false },
     { id: "TO_TOAN_LY_CN", name: "Toán – Lý – CN", icon: "📐", highlight: "blue", locked: false },
@@ -99,7 +105,6 @@ window.APP_CONFIG = {
     { id: "TO_VP", name: "Văn phòng", icon: "🗂️", highlight: "normal", locked: false }
   ],
 
-  // ĐỒNG NHẤT 4 QUÝ TRÊN TOÀN HỆ THỐNG
   QUARTERS: [
     { id: "Q1", title: "Quý I", sub: "Tháng 9–11/2026", defaultPeriodId: "Q1_T9_10_11_2026" },
     { id: "Q2", title: "Quý II", sub: "Tháng 12/2026 – 02/2027", defaultPeriodId: "Q2_T12_2026_02_2027" },
