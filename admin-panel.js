@@ -2,6 +2,57 @@ window.AdminPanel = {
   showPasswords: true,
   pendingDeleteAction: null,
 
+  initViewKpiDropdown() {
+    const btn = document.getElementById("btn-admin-view-kpi");
+    const menu = document.getElementById("admin-view-kpi-menu");
+    if (!btn || !menu || btn.dataset.bound) return;
+    btn.dataset.bound = "1";
+
+    btn.addEventListener("click", async (e) => {
+      e.stopPropagation();
+      const depts = await window.DataService.getDepartments();
+      const users = await window.DataService.getUsers();
+      menu.innerHTML = `
+        <div class="dropdown-group-label">Chọn phạm vi xem &amp; duyệt KPI</div>
+        <button type="button" class="dropdown-item" onclick="AdminPanel.openApprovalScope('ALL')">
+          <span><b>🏫 TOÀN TRƯỜNG</b></span>
+          <span class="pill pill-open">${users.length} người</span>
+        </button>
+        <div class="dropdown-group-label">Hoặc chọn theo từng Tổ</div>
+        ${depts.map(d => {
+          const cnt = users.filter(u => u.departmentId === d.id).length;
+          return `
+            <button type="button" class="dropdown-item" onclick="AdminPanel.openApprovalScope('${d.id}')">
+              <span>${d.icon || "🏫"} TỔ ${d.name.toUpperCase()}</span>
+              <span class="pill">${cnt} TV</span>
+            </button>`;
+        }).join("")}
+      `;
+      const rect = btn.getBoundingClientRect();
+      menu.style.left = Math.min(rect.left, window.innerWidth - 280) + "px";
+      menu.style.top = (rect.bottom + 4) + "px";
+      menu.classList.toggle("hidden");
+    });
+
+    document.addEventListener("click", (e) => {
+      if (!menu.contains(e.target) && e.target !== btn) {
+        menu.classList.add("hidden");
+      }
+    });
+  },
+
+  async openApprovalScope(deptId) {
+    document.getElementById("admin-view-kpi-menu")?.classList.add("hidden");
+    window.App.closeModal("admin-modal");
+    // Bảo đảm có Modal 30-70 ở nền để khi bấm vào tên GV xem chi tiết không bị hụt luồng
+    if (document.getElementById("choice-modal").classList.contains("hidden")) {
+      await window.App.openChoiceModal();
+    }
+    window.ApprovalDashboard.filterDeptId = deptId || "ALL";
+    window.ApprovalDashboard.filterPeriodId = window.App.selectedPeriodId || window.APP_CONFIG.PERIODS[0].id;
+    await window.App.openSubModal("approval-modal");
+  },
+
   bindForms() {
     const form = document.getElementById("admin-create-user-form");
     if (form && !form.dataset.bound) {
@@ -39,12 +90,13 @@ window.AdminPanel = {
 
   async render() {
     if (window.App.currentUser?.role !== "admin") return;
+    this.initViewKpiDropdown();
+
     const users = await window.DataService.getUsers();
     const depts = await window.DataService.getDepartments();
     const locks = await window.DataService.getPeriodLocks();
     const isSupreme = window.App.currentUser.isSupremeAdmin || window.App.currentUser.permissionLabel === "Tối cao" || window.App.currentUser.username === "admin";
 
-    // QUẢN LÝ 8 TỔ (SỬA TÊN & KHÓA TỔ)
     const deptRows = depts.map((d, i) => `
       <tr>
         <td class="text-center">${i + 1}</td>
@@ -58,7 +110,6 @@ window.AdminPanel = {
       </tr>
     `).join("");
 
-    // BẢNG THÀNH VIÊN CHO PHÉP SỬA TRỰC TIẾP MỌI Ô + CHỨC DANH + XÓA HÀNG (TRỪ ADMIN)
     const userRows = users.map((u, i) => {
       const isRootAdmin = (u.username.toLowerCase() === "admin" || u.id === "u_admin");
       const userDept = depts.find(d => d.id === u.departmentId);
@@ -69,7 +120,6 @@ window.AdminPanel = {
           ${depts.map(d => `<option value="${d.id}" ${u.departmentId === d.id ? "selected" : ""}>${d.name}</option>`).join("")}
         </select>`;
 
-      // Xác định quyền hiện tại cho dropdown
       const permCode = (u.role === "admin" && (u.isSupremeAdmin || u.permissionLabel === "Tối cao"))
         ? "admin"
         : (u.role === "admin")
@@ -328,7 +378,6 @@ window.AdminPanel = {
     window.App.renderPortalDepts();
   },
 
-  // XÓA TÀI KHOẢN / XÓA DỮ LIỆU BẮT NHẬP MẬT KHẨU ADMIN & CÓ NÚT LÙI
   requestDeleteUser(userId, fullName, username) {
     this.pendingDeleteAction = {
       msg: `Bạn sắp XÓA VĨNH VIỄN thành viên <b>${fullName}</b> (<code>${username}</code>) cùng toàn bộ bài chấm KPI của họ.`,
@@ -462,7 +511,6 @@ window.AdminPanel = {
       passwordHash, mustChangePassword: true, isActive: true
     });
 
-    // Tự động nạp bộ công việc QĐ 195 tương ứng với Chức Danh
     const tplKey = window.APP_CONFIG.JOB_TO_TEMPLATE[jobTitle] || "gv_bac4";
     db.tasksByUser = db.tasksByUser || {};
     db.tasksByUser[newId] = window.CatalogTemplates.getTemplate(tplKey);
