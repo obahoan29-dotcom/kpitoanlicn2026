@@ -125,7 +125,7 @@ body { margin: 0; font-family: "Segoe UI", system-ui, Arial, sans-serif; color: 
 .member-item-name { font-weight: 700; color: #0f172a; font-size: 0.98rem; }
 .member-item-role { font-size: 0.78rem; color: #475569; margin-top: 2px; }
 
-/* MODAL CHỌN 30Đ / 70Đ */
+/* MODAL CHỌN 30Đ / 70Đ / DUYỆT */
 .choice-modal-box { max-width: 840px; padding: 20px 22px; }
 .choice-kicker { font-size: 0.78rem; font-weight: 800; color: #475569; letter-spacing: 0.4px; }
 .btn-close-x { font-weight: 900; font-size: 0.95rem; padding: 5px 10px; border-color: #cbd5e1; }
@@ -139,29 +139,31 @@ body { margin: 0; font-family: "Segoe UI", system-ui, Arial, sans-serif; color: 
   display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
   background: #eff6ff; border: 1px solid #93c5fd; border-radius: 10px; padding: 9px 12px; margin-top: 10px;
 }
-.choice-cards-grid { display: grid; grid-template-columns: 1fr; gap: 12px; margin-top: 14px; }
+.choice-cards-grid { display: grid; grid-template-columns: 1fr; gap: 11px; margin-top: 14px; }
 .choice-option-card {
   display: flex; align-items: center; gap: 14px; width: 100%; text-align: left;
-  padding: 16px 18px; border-radius: 14px; border: 2px solid transparent;
+  padding: 14px 18px; border-radius: 14px; border: 2px solid transparent;
   cursor: pointer; font-family: inherit; transition: 0.16s; box-shadow: 0 4px 14px rgba(15,23,42,0.08);
 }
 .choice-option-card:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(15,23,42,0.14); }
 .choice-card-blue { background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%); border-color: #60a5fa; }
 .choice-card-emerald { background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%); border-color: #34d399; }
+.choice-card-amber { background: linear-gradient(135deg, #fffbeb 0%, #fef3c7 100%); border-color: #fbbf24; }
 .choice-opt-num {
-  width: 46px; height: 46px; border-radius: 12px; flex-shrink: 0;
-  display: flex; align-items: center; justify-content: center; font-size: 1.35rem; font-weight: 900; color: #fff;
+  width: 44px; height: 44px; border-radius: 12px; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center; font-size: 1.3rem; font-weight: 900; color: #fff;
 }
 .choice-card-blue .choice-opt-num { background: linear-gradient(135deg, #2563eb, #1d4ed8); }
 .choice-card-emerald .choice-opt-num { background: linear-gradient(135deg, #10b981, #059669); }
+.choice-card-amber .choice-opt-num { background: linear-gradient(135deg, #f59e0b, #d97706); }
 .choice-opt-body { flex: 1; }
-.choice-opt-title { font-size: 1.12rem; font-weight: 800; color: #0f172a; }
-.choice-opt-desc { font-size: 0.88rem; color: #334155; margin-top: 3px; line-height: 1.35; }
+.choice-opt-title { font-size: 1.08rem; font-weight: 800; color: #0f172a; }
+.choice-opt-desc { font-size: 0.86rem; color: #334155; margin-top: 3px; line-height: 1.35; }
 .choice-opt-badge {
-  display: inline-block; margin-top: 7px; padding: 3px 10px; border-radius: 999px;
-  font-size: 0.82rem; font-weight: 700; background: rgba(255,255,255,0.85); color: #1e3a8a; border: 1px solid rgba(15,23,42,0.1);
+  display: inline-block; margin-top: 6px; padding: 3px 10px; border-radius: 999px;
+  font-size: 0.81rem; font-weight: 700; background: rgba(255,255,255,0.88); color: #1e3a8a; border: 1px solid rgba(15,23,42,0.1);
 }
-.choice-opt-arrow { font-size: 1.4rem; font-weight: 900; color: #334155; }
+.choice-opt-arrow { font-size: 1.35rem; font-weight: 900; color: #334155; }
 .choice-footer-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
 
 /* FULLSCREEN WORKSPACE (100% MÀN HÌNH) & THANH CHỨC NĂNG BÓNG MỜ NỔI LỚP TRÊN */
@@ -280,11 +282,16 @@ tr.kpi-task-odd td  { background-color: #f1f5f9; }
 tr.kpi-sub-last td  { border-bottom: 2px solid #94a3b8 !important; }
 #kpi-14-tbody tr:hover td { background-color: #e0f2fe; }
 
-/* KHÓA HÀNG & Ổ KHÓA 🔒 TỪNG HÀNG */
-td.row-locked-cell { background-color: #fef2f2 !important; }
-.row-lock-badge {
-  display: inline-block; margin-top: 3px; padding: 2px 6px; border-radius: 6px;
-  font-size: 10.5px; font-weight: 800; background: #fee2e2; color: #b91c1c; border: 1px solid #fca5a5;
+/* KHÓA MÀU XANH NHỎ KHI ĐÃ ĐƯỢC DUYỆT & KHÓA */
+td.row-locked-cell-green { background-color: #f0fdf4 !important; }
+.green-lock-pill {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 999px;
+  font-size: 0.8rem; font-weight: 800; background: #dcfce7; color: #15803d; border: 1px solid #86efac;
+}
+.green-lock-badge {
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px;
+  margin-top: 2px; padding: 1px 6px; border-radius: 6px;
+  font-size: 10.5px; font-weight: 800; background: #dcfce7; color: #15803d; border: 1px solid #86efac;
 }
 .btn-row-lock {
   width: 100%; margin-top: 2px; padding: 2px 5px; border-radius: 5px; font-size: 10.5px; font-weight: 700;
@@ -292,9 +299,15 @@ td.row-locked-cell { background-color: #fef2f2 !important; }
 }
 .btn-row-lock:hover { background: #dbeafe; }
 .btn-row-lock.is-locked {
-  border-color: #fca5a5; background: #fee2e2; color: #b91c1c;
+  border-color: #86efac; background: #dcfce7; color: #15803d;
 }
-.btn-row-lock.is-locked:hover { background: #fecaca; }
+.btn-row-lock.is-locked:hover { background: #bbf7d0; }
+
+.apv-name-btn {
+  background: none; border: none; padding: 0; font-family: inherit; font-size: 0.96rem;
+  font-weight: 800; color: #1d4ed8; cursor: pointer; text-align: left; text-decoration: underline;
+}
+.apv-name-btn:hover { color: #0b3b99; }
 
 .kpi-table:not(.kpi-16-fit) tbody tr:nth-child(odd)  { background-color: #ffffff; }
 .kpi-table:not(.kpi-16-fit) tbody tr:nth-child(even) { background-color: #f1f5f9; }
@@ -320,7 +333,7 @@ td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2
 .col9-merged-box { font-size: 11.5px; line-height: 1.4; color: #334155; display: flex; flex-direction: column; gap: 3px; }
 .col9-item { padding: 2px 4px; background: rgba(248,250,252,0.85); border-left: 3px solid #93c5fd; border-radius: 3px; }
 
-/* CỘT 10: 2 LỚP — GỢI Ý MỜ ĐỦ CHỮ (#64748b) + Ô NHẬP CHO GIÁO VIÊN */
+/* CỘT 10: 2 LỚP */
 .subrow-cell { vertical-align: middle !important; padding: 5px 6px !important; }
 .col10-stack { display: flex; flex-direction: column; gap: 4px; }
 .col10-head { display: flex; align-items: flex-start; gap: 5px; }
@@ -357,7 +370,7 @@ td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2
   resize: none; overflow: hidden;
 }
 .hint-teacher-inp:focus { border-color: #2563eb; background: #fef9c3; outline: none; }
-.hint-teacher-inp:disabled { background: #f1f5f9; color: #64748b; cursor: not-allowed; }
+.hint-teacher-inp:disabled { background: #f0fdf4; color: #334155; cursor: not-allowed; }
 
 /* CỘT 11: PHÂN SỐ DỌC TRỐNG [ ] / [ ] TỰ MỌC BÊN PHẢI */
 .col11-stack { display: flex; flex-direction: column; gap: 4px; }
@@ -384,7 +397,7 @@ td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2
   background: transparent; color: #0f172a; border-radius: 3px;
 }
 .frac-num:focus, .frac-den:focus { border-color: #2563eb; background: #fef9c3; color: #b91c1c; outline: none; }
-.frac-num:disabled, .frac-den:disabled { background: #f1f5f9; color: #64748b; cursor: not-allowed; }
+.frac-num:disabled, .frac-den:disabled { background: #f0fdf4; color: #334155; cursor: not-allowed; }
 .frac-bar { width: 100%; height: 2px; background: #334155; border-radius: 1px; }
 .formula-div { font-weight: 800; color: #0369a1; font-size: 12px; margin-left: 2px; }
 
@@ -406,14 +419,14 @@ td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2
 .ev-chip { display: inline-flex; align-items: center; gap: 3px; background: #fff; border: 1px solid #94a3b8; border-radius: 5px; padding: 2px 5px; font-size: 11px; cursor: pointer; }
 .ev-chip img { width: 24px; height: 24px; object-fit: cover; border-radius: 3px; }
 
-/* BIỂU MẪU 07 FULL Ô & KHÓA TỪNG HÀNG */
+/* BIỂU MẪU 07 FULL Ô & KHÓA MÀU XANH */
 .cc-table td.cc-score-td { padding: 0 !important; vertical-align: middle !important; height: 42px; }
 .cc-cell-wrap {
   display: flex; align-items: center; justify-content: center;
   width: 100%; height: 100%; min-height: 42px; padding: 2px 4px; gap: 4px;
 }
 .cc-cell-wrap.cc-approved-cell { background-color: #ecfdf5; }
-.cc-cell-wrap.cc-locked-self { background-color: #fef2f2; }
+.cc-cell-wrap.cc-locked-green { background-color: #f0fdf4; }
 .cc-full-inp {
   width: 100%; height: 36px; border: 1px solid transparent; background: transparent;
   text-align: center; font-weight: 700; font-size: 0.96rem; color: #0f172a; border-radius: 4px;
