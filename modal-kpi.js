@@ -5,7 +5,6 @@ window.ModalKPI = {
   adminHints: {},
   periodMeta: { deptApproved: false, principalApproved: false },
   isPeriodLockedForUser: false,
-  // Mặc định mở ra tự động ẩn cột 2 (Trục), 5 (SP đầu ra), 7 (SL/CL/Tiến độ) và 9 (Kết quả & căn cứ chấm)
   hiddenCols: new Set([2, 5, 7, 9]),
   guideOpen: false,
   guideTab: "file8",
@@ -155,14 +154,12 @@ window.ModalKPI = {
     menu.innerHTML = html;
   },
 
-  // Kiểm tra quyền Admin Tối cao / Admin
   isAdminUser() {
     return window.App.currentUser?.role === "admin";
   },
 
-  // Kiểm tra hàng idx có bị khóa đối với người dùng hiện tại hay không
   isRowLockedForCurrentUser(e) {
-    if (this.isAdminUser()) return false; // Admin tối cao được làm mọi quyền tùy ý
+    if (this.isAdminUser()) return false;
     if (this.isPeriodLockedForUser) return true;
     const role = window.App.currentUser?.role;
     const deptLocked = Boolean(e?.deptLocked || this.periodMeta.deptApproved);
@@ -178,7 +175,6 @@ window.ModalKPI = {
     this.currentPeriodId = periodId || this.currentPeriodId || window.APP_CONFIG.PERIODS[0].id;
     const periodObj = window.APP_CONFIG.PERIODS.find(p => p.id === this.currentPeriodId) || window.APP_CONFIG.PERIODS[0];
     const targetUser = window.App.targetUser;
-    const role = window.App.currentUser.role;
     const locks = await window.DataService.getPeriodLocks();
 
     this.adminHints = await window.DataService.getKpiHints();
@@ -192,12 +188,11 @@ window.ModalKPI = {
       principalApprovedBy: saved.principalApprovedBy || ""
     };
 
-    // Chỉ khóa toàn kỳ khi Admin khóa kỳ (và người dùng không phải Admin)
     this.isPeriodLockedForUser = Boolean(locks[this.currentPeriodId]) && !this.isAdminUser();
 
     document.getElementById("kpi-modal-title").innerText = `CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO — ${periodObj.label}`;
     document.getElementById("kpi-modal-subtitle").innerText =
-      `${targetUser.fullName} (${targetUser.jobTitle || "Giáo viên"})${this.periodMeta.principalApproved ? " [🔒 HT ĐÃ DUYỆT]" : this.periodMeta.deptApproved ? " [🔒 TỔ ĐÃ DUYỆT]" : ""}${this.isPeriodLockedForUser ? " [🔒 KỲ ĐÃ KHÓA]" : ""}`;
+      `${targetUser.fullName} (${targetUser.jobTitle || "Giáo viên"})${this.periodMeta.principalApproved ? " [🔒 HT đã duyệt]" : this.periodMeta.deptApproved ? " [🔒 Tổ đã duyệt]" : ""}${this.isPeriodLockedForUser ? " [🔒 Kỳ đã khóa]" : ""}`;
 
     document.getElementById("btn-kpi-update-hints")?.classList.toggle("hidden", !this.isAdminUser());
     this.renderApprovalBar();
@@ -211,17 +206,21 @@ window.ModalKPI = {
     const bar = document.getElementById("kpi-approval-bar");
     if (!bar) return;
     const role = window.App.currentUser.role;
+    // Giáo viên KHÔNG thấy nút duyệt nào
+    if (role === "teacher") {
+      bar.innerHTML = "";
+      return;
+    }
     let html = "";
     if (role === "dept_head" || role === "admin") {
-      html += `<button type="button" class="btn btn-xs ${this.periodMeta.deptApproved ? "btn-outline" : "btn-glass-emerald"}" onclick="ModalKPI.toggleApproval('dept')">${this.periodMeta.deptApproved ? "🔓 Mở khóa tất cả (Tổ)" : "🔒 Tổ trưởng Duyệt & Khóa tất cả"}</button>`;
+      html += `<button type="button" class="btn btn-xs ${this.periodMeta.deptApproved ? "btn-outline" : "btn-glass-emerald"}" onclick="ModalKPI.toggleApproval('dept')">${this.periodMeta.deptApproved ? "🔓 Bỏ duyệt tất cả (Tổ)" : "✅ Duyệt tất cả (Tổ)"}</button>`;
     }
     if (role === "admin") {
-      html += `<button type="button" class="btn btn-xs ${this.periodMeta.principalApproved ? "btn-outline" : "btn-glass-blue"}" onclick="ModalKPI.toggleApproval('principal')">${this.periodMeta.principalApproved ? "🔓 Mở khóa tất cả (HT)" : "🔒 Hiệu trưởng Duyệt & Khóa tất cả"}</button>`;
+      html += `<button type="button" class="btn btn-xs ${this.periodMeta.principalApproved ? "btn-outline" : "btn-glass-blue"}" onclick="ModalKPI.toggleApproval('principal')">${this.periodMeta.principalApproved ? "🔓 Bỏ duyệt tất cả (HT)" : "✅ Duyệt tất cả (HT)"}</button>`;
     }
     bar.innerHTML = html;
   },
 
-  // TỔ TRƯỞNG / HIỆU TRƯỞNG DUYỆT & KHÓA HOẶC MỞ KHÓA TỪNG HÀNG
   async toggleRowLock(idx, level) {
     const role = window.App.currentUser?.role;
     if (level === "dept" && role !== "dept_head" && role !== "admin") return;
@@ -233,13 +232,12 @@ window.ModalKPI = {
     const e = this.ensureEntryNormalized(key, t.storageNote);
 
     if (level === "dept" && (e.prinLocked || this.periodMeta.principalApproved) && role !== "admin") {
-      return window.App.toast("Hàng này đã được Hiệu trưởng khóa duyệt, Tổ không thể mở khóa!", "error");
+      return window.App.toast("Hàng này đã được Hiệu trưởng duyệt, Tổ không thể mở khóa!", "error");
     }
 
     if (level === "dept") {
       e.deptLocked = !e.deptLocked;
       e.deptLockedBy = e.deptLocked ? window.App.currentUser.fullName : "";
-      // Nếu mở khóa 1 hàng thì tắt trạng thái khóa toàn bộ để các hàng còn lại hoạt động độc lập
       if (!e.deptLocked) this.periodMeta.deptApproved = false;
     } else {
       e.prinLocked = !e.prinLocked;
@@ -260,7 +258,7 @@ window.ModalKPI = {
     });
 
     const isNowLocked = level === "dept" ? e.deptLocked : e.prinLocked;
-    window.App.toast(isNowLocked ? `🔒 Đã duyệt & khóa hàng ${idx + 1}!` : `🔓 Đã mở khóa hàng ${idx + 1} (mất ổ khóa)!`, "success");
+    window.App.toast(isNowLocked ? `🔒 Đã duyệt hàng ${idx + 1}!` : `🔓 Đã bỏ duyệt hàng ${idx + 1}!`, "success");
     this.renderApprovalBar();
     this.renderTable();
     this.applyColumnVisibility();
@@ -272,7 +270,7 @@ window.ModalKPI = {
     if (level === "dept" && role !== "dept_head" && role !== "admin") return;
     if (level === "principal" && role !== "admin") return;
     if (level === "dept" && this.periodMeta.principalApproved && role !== "admin") {
-      return window.App.toast("Hiệu trưởng đã duyệt, Tổ không thể mở khóa!", "error");
+      return window.App.toast("Hiệu trưởng đã duyệt, Tổ không thể bỏ duyệt!", "error");
     }
 
     const sum = this.recalcSummary();
@@ -289,10 +287,16 @@ window.ModalKPI = {
       const next = !this.periodMeta.principalApproved;
       this.periodMeta.principalApproved = next;
       this.periodMeta.principalApprovedBy = next ? window.App.currentUser.fullName : "";
+      if (!next) {
+        // Khi HT / Admin bỏ duyệt tất cả -> mở khóa cả Tổ trước đó để GV sửa
+        this.periodMeta.deptApproved = false;
+        this.periodMeta.deptApprovedBy = "";
+      }
       this.tasks.forEach((t, idx) => {
         const key = t.code || `ROW_${idx}`;
         const e = this.ensureEntryNormalized(key, t.storageNote);
         e.prinLocked = next;
+        if (!next) e.deptLocked = false;
       });
     }
 
@@ -306,7 +310,7 @@ window.ModalKPI = {
       ...this.periodMeta,
       updatedAt: new Date().toISOString()
     });
-    window.App.toast("Đã cập nhật trạng thái duyệt & khóa KPI 70đ!", "success");
+    window.App.toast("Đã cập nhật trạng thái duyệt KPI 70đ!", "success");
     await this.open(this.currentPeriodId);
     window.App.refreshChoiceScores();
   },
@@ -460,7 +464,6 @@ window.ModalKPI = {
     if (el) el.innerHTML = this.buildCol9MergedHtml(idx, e);
   },
 
-  // BỎ CHỮ "Tử", "Mẫu" — DÙNG Ô TRỐNG SẠCH & type="text" inputmode="decimal" ĐỂ GÕ MƯỢT MỌI TRÌNH DUYỆT
   renderFracItemHtml(idx, subKey, fIdx, fr, isTrail, rowDis) {
     return `
       <div class="frac-item ${isTrail ? "frac-item-trail" : ""}" data-fidx="${fIdx}">
@@ -474,6 +477,7 @@ window.ModalKPI = {
     const tbody = document.getElementById("kpi-14-tbody");
     const role = window.App.currentUser.role;
     const isAdmin = this.isAdminUser();
+    const isReviewer = (role === "admin" || role === "dept_head");
 
     if (!this.tasks.length) {
       tbody.innerHTML = `<tr><td colspan="17" class="text-center" style="padding:28px;font-size:1.05rem">
@@ -506,14 +510,12 @@ window.ModalKPI = {
         const isLast = subIdx === 2;
         const rowClasses = [
           stripeCls,
-          isLast ? "kpi-sub-last" : "",
-          anyLockIcon ? "kpi-row-locked" : ""
+          isLast ? "kpi-sub-last" : ""
         ].filter(Boolean).join(" ");
 
         const adminHintVal = (this.adminHints[idx] && this.adminHints[idx][sub.key]) || "";
         const teacherVal = e[sub.key + "Hint"] ?? "";
 
-        // CỘT 10: Admin tự đồng bộ khi gõ; Giáo viên luôn nhập liệu được trừ khi hàng đó có ổ khóa 🔒
         const col10LayerHtml = isAdmin
           ? `<div class="col10-stack">
                <div class="col10-head">
@@ -535,7 +537,6 @@ window.ModalKPI = {
                <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="1" ${rowDis} placeholder="Nhập nội dung ${sub.label} của bạn..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
              </div>`;
 
-        // CỘT 11: PHÂN SỐ DỌC (KHÔNG CÓ CHỮ TỬ/MẪU) + GỢI Ý CÔNG THỨC KIỂU 1
         const multVal = Number(e[sub.key + "Mult"] ?? 90);
         const fracsArr = e[sub.key + "Fracs"] || [{ num: "", den: "" }];
         const dynRes = window.KPICalculator.calcDynamicFractions(multVal, fracsArr);
@@ -555,22 +556,27 @@ window.ModalKPI = {
           return `${fIdx > 0 ? `<span class="frac-plus">+</span>` : ""}${this.renderFracItemHtml(idx, sub.key, fIdx, fr, isTrail, rowDis)}`;
         }).join("");
 
+        // Khóa màu xanh nhỏ CHỈ hiện khi hàng bị khóa; hàng mở hiển thị bình thường; giáo viên KHÔNG thấy nút duyệt
         const lockBadgeHtml = anyLockIcon
-          ? `<div class="row-lock-badge" title="Hàng đã được duyệt và khóa">${isPrinLockedRow ? "🔒 HT" : "🔒 Tổ"}</div>`
+          ? `<div class="green-lock-badge" title="Đã duyệt & khóa">🔒 ${isPrinLockedRow ? "HT" : "Tổ"}</div>`
           : "";
 
         const deptLockBtnHtml = (role === "dept_head" || isAdmin)
-          ? `<button type="button" class="btn-row-lock ${isDeptLockedRow ? "is-locked" : ""}" onclick="ModalKPI.toggleRowLock(${idx}, 'dept')">${isDeptLockedRow ? "🔒 Tổ khóa (Mở)" : "🔓 Duyệt Tổ"}</button>`
-          : (isDeptLockedRow ? `<span class="row-lock-badge">🔒 Tổ đã duyệt</span>` : "");
+          ? `<button type="button" class="btn-row-lock ${isDeptLockedRow ? "is-locked" : ""}" onclick="ModalKPI.toggleRowLock(${idx}, 'dept')">${isDeptLockedRow ? "🔒 Tổ (Bỏ duyệt)" : "🔓 Duyệt Tổ"}</button>`
+          : "";
 
         const prinLockBtnHtml = isAdmin
-          ? `<button type="button" class="btn-row-lock ${isPrinLockedRow ? "is-locked" : ""}" onclick="ModalKPI.toggleRowLock(${idx}, 'principal')">${isPrinLockedRow ? "🔒 HT khóa (Mở)" : "🔓 HT Duyệt"}</button>`
-          : (isPrinLockedRow ? `<span class="row-lock-badge">🔒 HT đã duyệt</span>` : "");
+          ? `<button type="button" class="btn-row-lock ${isPrinLockedRow ? "is-locked" : ""}" onclick="ModalKPI.toggleRowLock(${idx}, 'principal')">${isPrinLockedRow ? "🔒 HT (Bỏ duyệt)" : "🔓 Duyệt HT"}</button>`
+          : "";
+
+        const teacherLockStatus = (!isReviewer && anyLockIcon)
+          ? `<div class="green-lock-badge">🔒 ${isPrinLockedRow && isDeptLockedRow ? "Tổ & HT" : isPrinLockedRow ? "HT đã duyệt" : "Tổ đã duyệt"}</div>`
+          : "";
 
         return `
           <tr class="${rowClasses}" ${isFirst ? `data-task-main="${idx}"` : ""} data-idx="${idx}" data-key="${this.esc(key)}">
             ${isFirst ? `
-              <td rowspan="3" data-col="1" class="text-center ${this.edCls(e, 'stt')}">
+              <td rowspan="3" data-col="1" class="text-center ${anyLockIcon ? "row-locked-cell-green" : ""} ${this.edCls(e, 'stt')}">
                 <input type="text" class="cell-edit text-center inp-stt ${this.edInpCls(e, 'stt')}" value="${t.customStt || (idx + 1)}" ${rowDis} oninput="ModalKPI.onTaskFieldChange(this, ${idx}, 'customStt', 'stt')" />
                 ${lockBadgeHtml}
               </td>
@@ -605,13 +611,11 @@ window.ModalKPI = {
               </td>
             ` : ""}
 
-            <!-- CỘT 10 -->
-            <td data-col="10" class="subrow-cell ${anyLockIcon ? "row-locked-cell" : ""} ${this.edCls(e, sub.key + 'Hint')}">
+            <td data-col="10" class="subrow-cell ${anyLockIcon ? "row-locked-cell-green" : ""} ${this.edCls(e, sub.key + 'Hint')}">
               ${col10LayerHtml}
             </td>
 
-            <!-- CỘT 11 -->
-            <td data-col="11" class="subrow-cell ${anyLockIcon ? "row-locked-cell" : ""} ${this.edCls(e, sub.key + 'Fracs')}">
+            <td data-col="11" class="subrow-cell ${anyLockIcon ? "row-locked-cell-green" : ""} ${this.edCls(e, sub.key + 'Fracs')}">
               <div class="col11-stack">
                 ${formulaHintHtml}
                 <div class="formula-wrap">
@@ -626,26 +630,22 @@ window.ModalKPI = {
               </div>
             </td>
 
-            <!-- CỘT 12 -->
             <td data-col="12" class="subrow-cell text-center">
               <span class="calc-val-pill" style="color:#1d4ed8" id="c12-${idx}-${sub.key}">${subPct.toFixed(2)}%</span>
             </td>
 
-            <!-- CỘT 13 -->
             <td data-col="13" class="subrow-cell text-center">
               <span class="calc-val-pill" style="color:#0369a1" id="c13-${idx}-${sub.key}">${subContrib.toFixed(2)}%</span>
             </td>
 
             ${isFirst ? `
-              <!-- CỘT 14 -->
               <td rowspan="3" data-col="14" class="text-center" style="vertical-align:middle">
                 <span class="calc-val-pill" style="color:#1e3a8a;background:#dbeafe;font-size:13px" id="c14-${idx}">${metrics.kpiTotal.toFixed(2)}%</span>
               </td>
 
-              <!-- CỘT 15: ĐIỂM ĐẠT + NÚT KHÓA/MỞ TỪNG HÀNG -->
-              <td rowspan="3" data-col="15" class="text-center ${anyLockIcon ? "row-locked-cell" : ""}" style="vertical-align:middle">
+              <td rowspan="3" data-col="15" class="text-center ${anyLockIcon ? "row-locked-cell-green" : ""}" style="vertical-align:middle">
                 <div class="score-15-wrap">
-                  <div class="score-15-main" id="c15-self-${idx}">${selfScore.toFixed(2)} ${anyLockIcon ? "🔒" : ""}</div>
+                  <div class="score-15-main" id="c15-self-${idx}">${selfScore.toFixed(2)}</div>
                   <div class="score-15-sub">
                     <span>Tổ:</span>
                     <input type="number" step="0.01" min="0" max="${Number(t.points)}" id="c15-dept-${idx}" value="${deptScore.toFixed(2)}" ${canEditDeptScore ? "" : "disabled"} oninput="ModalKPI.onOrgScoreInput(this, ${idx}, 'deptScore')" />
@@ -656,10 +656,10 @@ window.ModalKPI = {
                     <input type="number" step="0.01" min="0" max="${Number(t.points)}" id="c15-prin-${idx}" value="${prinScore.toFixed(2)}" ${canEditPrinScore ? "" : "disabled"} oninput="ModalKPI.onOrgScoreInput(this, ${idx}, 'prinScore')" />
                   </div>
                   ${prinLockBtnHtml}
+                  ${teacherLockStatus}
                 </div>
               </td>
 
-              <!-- CỘT 16 -->
               <td rowspan="3" data-col="16" class="${this.edCls(e, 'ev')}">
                 <div class="ev-upload-cell">
                   <label class="btn btn-file ev-up-btn ${rowLockedForUser ? "hidden" : ""}">
@@ -725,7 +725,6 @@ window.ModalKPI = {
   },
 
   async onFracInput(inputEl, idx, subKey, fIdx, part) {
-    // Cho phép gõ dấu phẩy hoặc dấu chấm, loại bỏ ký tự chữ cái
     const clean = inputEl.value.replace(/,/g, ".").replace(/[^0-9.]/g, "");
     if (clean !== inputEl.value) inputEl.value = clean;
 
@@ -749,7 +748,6 @@ window.ModalKPI = {
       fracBox?.classList.add("frac-item-trail");
     }
 
-    // Nếu phân số cuối cùng đã có cả Tử > 0 và Mẫu > 0 -> tự mọc thêm 1 phân số trống bên phải
     if (fIdx === arr.length - 1 && nStr !== "" && dStr !== "" && !isNaN(n) && !isNaN(d) && n > 0 && d > 0) {
       const nextIdx = arr.length;
       arr.push({ num: "", den: "" });
@@ -841,10 +839,7 @@ window.ModalKPI = {
     if (c14) c14.innerText = `${metrics.kpiTotal.toFixed(2)}%`;
 
     const c15Self = document.getElementById(`c15-self-${idx}`);
-    if (c15Self) {
-      const lockMark = (e.deptLocked || e.prinLocked || this.periodMeta.deptApproved || this.periodMeta.principalApproved) ? " 🔒" : "";
-      c15Self.innerText = `${metrics.score.toFixed(2)}${lockMark}`;
-    }
+    if (c15Self) c15Self.innerText = metrics.score.toFixed(2);
 
     if (!e.deptScoreManual) {
       e.deptScore = metrics.score;
