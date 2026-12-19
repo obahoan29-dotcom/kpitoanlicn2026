@@ -6,9 +6,12 @@ window.YearlySummary = {
     const tasks = await window.DataService.getUserTasks(user.id);
     const periodMap = {};
 
+    // ĐỒNG NHẤT 4 QUÝ: Q1 (×3), Q2 (×3), Q3 (×3), Q4 (×1)
     const trackIds = [
-      "Q1_T9_10_11_2026", "T12_2026", "T01_2027", "T02_2027",
-      "T03_2027", "T04_2027", "T05_2027", "T06_2027"
+      "Q1_T9_10_11_2026",
+      "Q2_T12_2026_02_2027",
+      "Q3_T3_5_2027",
+      "Q4_T6_2027"
     ];
 
     let totalExceed = 0, totalTaskSlots = 0, focusOkAll = true, hasFailedQuarter = false;
@@ -19,8 +22,17 @@ window.YearlySummary = {
       const cc = await window.DataService.getCommonCriteria(user.id, pid);
       const bSum = window.KPICalculator.summarizePeriod(tasks, kpi.entries || {});
       const aScore = this.calcCommonTotal(cc, "principal", "dept", "self");
-      const tot = window.KPICalculator.round2(aScore + bSum.totalB);
-      periodMap[pid] = { A: aScore, B: bSum.totalB, total: tot, hasData: bSum.hasAnyEntry };
+      const bScore = kpi.principalApproved ? bSum.totalBPrin : (kpi.deptApproved ? bSum.totalBDept : bSum.totalB);
+      const tot = window.KPICalculator.round2(aScore + bScore);
+      periodMap[pid] = {
+        A: aScore,
+        B: bScore,
+        B_self: bSum.totalB,
+        B_dept: bSum.totalBDept,
+        B_prin: bSum.totalBPrin,
+        total: tot,
+        hasData: bSum.hasAnyEntry
+      };
 
       if (bSum.hasAnyEntry) {
         lastCommonObj = cc;
@@ -48,11 +60,13 @@ window.YearlySummary = {
           <td style="text-align:center">${idx + 1}</td>
           <td>${pObj.label}</td>
           <td style="text-align:center">${d.hasData ? d.A.toFixed(2) : "—"}</td>
-          <td style="text-align:center">${d.hasData ? d.B.toFixed(2) : "—"}</td>
+          <td style="text-align:center">
+            ${d.hasData ? `<b>${d.B.toFixed(2)}</b><div class="muted" style="font-size:0.78rem">Tự:${d.B_self.toFixed(2)} | Tổ:${d.B_dept.toFixed(2)} | HT:${d.B_prin.toFixed(2)}</div>` : "—"}
+          </td>
           <td style="text-align:center;font-weight:700">${d.hasData ? d.total.toFixed(2) : "—"}</td>
           <td>
-            ${pid === "Q1_T9_10_11_2026" ? "Điểm gộp 03 tháng (khoản 6 Điều 22)" : ""}
-            ${!d.hasData ? `<button class="btn btn-outline btn-sm" onclick="ModalKPI.open('${pid}')">📝 Nhập kỳ này</button>` : ""}
+            Hệ số ×${pObj.weight}
+            ${!d.hasData ? `<button class="btn btn-outline btn-xs" style="margin-left:6px" onclick="ModalKPI.open('${pid}')">📝 Nhập kỳ này</button>` : ""}
           </td>
         </tr>`;
     }).join("");
@@ -67,41 +81,40 @@ window.YearlySummary = {
         <table class="kpi-table">
           <thead>
             <tr>
-              <th>STT</th><th>Tháng / Quý (Biểu mẫu 04)</th><th>Điểm A (/30)</th>
-              <th>Điểm B (/70)</th><th>Tổng (/100)</th><th>Ghi chú / Thao tác</th>
+              <th>STT</th><th>4 Quý đánh giá (Biểu mẫu 04)</th><th>Điểm A (/30)</th>
+              <th>Điểm B (/70)</th><th>Tổng (/100)</th><th>Hệ số / Thao tác</th>
             </tr>
           </thead>
           <tbody>
             ${rowsHtml}
             <tr style="background:#eff6ff;font-weight:700">
-              <td style="text-align:center">9</td>
-              <td>Sơ kết Học kỳ I (Tháng 9–12/2026, chia 4)</td>
+              <td style="text-align:center">5</td>
+              <td>Sơ kết Học kỳ I (Quý I × 3 + Quý II × 3) ÷ 6</td>
               <td style="text-align:center">${yr.hk1.A.toFixed(2)}</td>
               <td style="text-align:center">${yr.hk1.B.toFixed(2)}</td>
               <td style="text-align:center;color:#1d4ed8">${yr.hk1.total.toFixed(2)}</td>
-              <td>(Quý I × 3 + Tháng 12) ÷ 4</td>
+              <td>Trung bình 6 tháng HK I</td>
             </tr>
             <tr style="background:#eff6ff;font-weight:700">
-              <td style="text-align:center">10</td>
-              <td>Học kỳ II (Tháng 01–06/2027, chia 6)</td>
+              <td style="text-align:center">6</td>
+              <td>Học kỳ II (Quý III × 3 + Quý IV × 1) ÷ 4</td>
               <td style="text-align:center">${yr.hk2.A.toFixed(2)}</td>
               <td style="text-align:center">${yr.hk2.B.toFixed(2)}</td>
               <td style="text-align:center;color:#1d4ed8">${yr.hk2.total.toFixed(2)}</td>
-              <td>Tổng 6 tháng HK II ÷ 6</td>
+              <td>Trung bình 4 tháng HK II</td>
             </tr>
             <tr style="background:#dcfce7;font-weight:800">
-              <td style="text-align:center">11</td>
+              <td style="text-align:center">7</td>
               <td>TỔNG HỢP ĐIỂM NĂM HỌC 2026–2027 (chia 10)</td>
               <td style="text-align:center">${yr.year.A.toFixed(2)}</td>
               <td style="text-align:center">${yr.year.B.toFixed(2)}</td>
               <td style="text-align:center;color:#059669;font-size:1rem">${yr.year.total.toFixed(2)}</td>
-              <td>Chuyển vào Biểu mẫu 01 &amp; Phiếu NĐ 233</td>
+              <td>(Q1×3 + Q2×3 + Q3×3 + Q4×1) ÷ 10</td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <!-- BIỂU MẪU 01: XÉT ĐIỀU KIỆN HOÀN THÀNH XUẤT SẮC -->
       <div class="admin-card" style="margin-top:16px">
         <h3>Biểu mẫu 01 — Xếp loại dự kiến: <span style="color:#1d4ed8">${rank}</span></h3>
         <div class="cond-grid">
