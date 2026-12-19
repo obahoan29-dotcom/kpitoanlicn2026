@@ -1,6 +1,6 @@
 window.ApprovalDashboard = {
   filterDeptId: "ALL",
-  filterPeriodId: "T12_2026",
+  filterPeriodId: "Q1_T9_10_11_2026",
 
   async render() {
     const cur = window.App.currentUser;
@@ -8,7 +8,9 @@ window.ApprovalDashboard = {
 
     const users = await window.DataService.getUsers();
     const depts = await window.DataService.getDepartments();
-    this.filterPeriodId = this.filterPeriodId || window.App.selectedPeriodId || "T12_2026";
+    if (!window.APP_CONFIG.PERIODS.some(p => p.id === this.filterPeriodId)) {
+      this.filterPeriodId = window.APP_CONFIG.PERIODS[0].id;
+    }
 
     const isSchoolWide = (cur.role === "admin");
     if (!isSchoolWide) this.filterDeptId = cur.departmentId;
@@ -41,19 +43,19 @@ window.ApprovalDashboard = {
       rowsHtml += `
         <tr>
           <td class="text-center">${i + 1}</td>
-          <td><b>${u.fullName}</b><div class="muted" style="font-size:0.8rem">${u.username}</div></td>
+          <td><b>${u.fullName}</b><div class="muted" style="font-size:0.8rem">${u.jobTitle || "Giáo viên"} • ${u.username}</div></td>
           <td>${dName}</td>
           <td class="text-center">${aSelf.toFixed(2)} / ${aDept.toFixed(2)} / ${aPrin.toFixed(2)}</td>
           <td class="text-center">${cc.deptApproved ? `<span class="pill pill-open">✅ Đã duyệt</span>` : `<span class="pill">⏳ Chờ tổ</span>`}</td>
           <td class="text-center">${cc.principalApproved ? `<span class="pill pill-open">✅ Đã duyệt</span>` : `<span class="pill">⏳ Chờ HT</span>`}</td>
           <td class="text-center">
-            <b>${sumB.totalB.toFixed(2)}</b> / 70
-            <div class="muted" style="font-size:0.78rem">${kpi.principalApproved ? "✅ HT duyệt" : kpi.deptApproved ? "✅ Tổ duyệt" : "Chưa duyệt"}</div>
+            <b>${sumB.totalB.toFixed(2)}</b> / ${sumB.totalBDept.toFixed(2)} / ${sumB.totalBPrin.toFixed(2)}
+            <div class="muted" style="font-size:0.78rem">${kpi.principalApproved ? "✅ HT duyệt 70đ" : kpi.deptApproved ? "✅ Tổ duyệt 70đ" : "⏳ Chưa duyệt 70đ"}</div>
           </td>
           <td>
             <div class="btn-group">
-              <button class="btn btn-glass-blue btn-xs" onclick="ApprovalDashboard.openUserCommon('${u.id}')">📋 Mở BM 07 (30đ)</button>
-              <button class="btn btn-glass-cyan btn-xs" onclick="ApprovalDashboard.openUserKpi('${u.id}')">📝 Mở KPI (70đ)</button>
+              <button class="btn btn-glass-blue btn-xs" onclick="ApprovalDashboard.openUserCommon('${u.id}')">📋 BM 07 (30đ)</button>
+              <button class="btn btn-glass-cyan btn-xs" onclick="ApprovalDashboard.openUserKpi('${u.id}')">📝 KPI (70đ)</button>
               ${!cc.deptApproved && (cur.role === "dept_head" || isSchoolWide)
                 ? `<button class="btn btn-glass-emerald btn-xs" onclick="ApprovalDashboard.quickApproveCommon('${u.id}','dept')">✅ Tổ duyệt 30đ</button>` : ""}
               ${!cc.principalApproved && isSchoolWide
@@ -73,7 +75,7 @@ window.ApprovalDashboard = {
       <div class="admin-card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
         <div class="btn-group">
           ${isSchoolWide ? `<label><b>Lọc Tổ:</b> <select id="apv-dept-sel" class="select-compact" onchange="ApprovalDashboard.onFilterChange()">${deptOptions}</select></label>` : ""}
-          <label><b>Kỳ đánh giá:</b> <select id="apv-period-sel" class="select-compact" onchange="ApprovalDashboard.onFilterChange()">${periodOptions}</select></label>
+          <label><b>Quý đánh giá:</b> <select id="apv-period-sel" class="select-compact" onchange="ApprovalDashboard.onFilterChange()">${periodOptions}</select></label>
         </div>
         <div class="btn-group">
           <div class="axis-chip">Tổ đã duyệt: <b>${cntDeptOk}/${targetUsers.length}</b></div>
@@ -88,13 +90,13 @@ window.ApprovalDashboard = {
           <thead>
             <tr>
               <th style="width:48px">STT</th>
-              <th>Giáo viên / Viên chức</th>
+              <th>Giáo viên / Chức danh</th>
               <th>Tổ chuyên môn</th>
               <th>Điểm A (Tự / Tổ / HT)</th>
               <th>Trạng thái Tổ</th>
               <th>Trạng thái HT</th>
-              <th>Điểm B (KPI 70đ)</th>
-              <th style="width:320px">Thao tác kiểm tra &amp; Phê duyệt</th>
+              <th>Điểm B (Tự / Tổ / HT)</th>
+              <th style="width:330px">Thao tác kiểm tra &amp; Phê duyệt</th>
             </tr>
           </thead>
           <tbody>
@@ -110,6 +112,17 @@ window.ApprovalDashboard = {
     if (dSel) this.filterDeptId = dSel.value;
     if (pSel) this.filterPeriodId = pSel.value;
     this.render();
+  },
+
+  async exportCurrentFilterZip() {
+    const cur = window.App.currentUser;
+    if (!cur) return;
+    if (cur.role === "admin" && this.filterDeptId === "ALL") {
+      await window.ExportWordND233.exportBatchZip("school", null, this.filterPeriodId);
+    } else {
+      const deptId = cur.role === "admin" ? this.filterDeptId : cur.departmentId;
+      await window.ExportWordND233.exportBatchZip("dept", deptId, this.filterPeriodId);
+    }
   },
 
   async openUserCommon(userId) {
