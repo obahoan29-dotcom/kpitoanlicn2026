@@ -12,16 +12,19 @@ window.ApprovalDashboard = {
       this.filterPeriodId = window.APP_CONFIG.PERIODS[0].id;
     }
 
-    const isSchoolWide = (cur.role === "admin");
-    if (!isSchoolWide) this.filterDeptId = cur.departmentId;
+    const isSchoolAdmin = (cur.role === "admin");
+    if (!isSchoolAdmin) this.filterDeptId = cur.departmentId;
 
-    document.getElementById("approval-modal-title").innerText = isSchoolWide
-      ? "✅ Bảng Phê duyệt Toàn trường (Hiệu trưởng / Admin)"
-      : `✅ Bảng Phê duyệt trong Tổ (${depts.find(d => d.id === cur.departmentId)?.name || ""})`;
+    const activeDept = depts.find(d => d.id === this.filterDeptId);
+    // Đặt tên Modal chuẩn theo yêu cầu: TOÀN TRƯỜNG hoặc TỔ ...
+    const modalTitle = (isSchoolAdmin && this.filterDeptId === "ALL")
+      ? "TOÀN TRƯỜNG"
+      : `TỔ ${(activeDept?.name || this.filterDeptId).toUpperCase()}`;
+    document.getElementById("approval-modal-title").innerText = modalTitle;
 
-    const targetUsers = isSchoolWide
-      ? (this.filterDeptId === "ALL" ? users : users.filter(u => u.departmentId === this.filterDeptId))
-      : users.filter(u => u.departmentId === cur.departmentId);
+    const targetUsers = (isSchoolAdmin && this.filterDeptId === "ALL")
+      ? users
+      : users.filter(u => u.departmentId === this.filterDeptId);
 
     let rowsHtml = "";
     let cntDeptOk = 0, cntPrinOk = 0;
@@ -34,39 +37,60 @@ window.ApprovalDashboard = {
       const kpi = await window.DataService.getPeriodKPI(u.id, this.filterPeriodId);
       const sumB = window.KPICalculator.summarizePeriod(tasks, kpi.entries || {});
       const aSelf = window.YearlySummary.calcCommonTotal(cc, "self", "self", "self");
-      const aDept = window.YearlySummary.calcCommonTotal(cc, "dept", "dept", "dept");
-      const aPrin = window.YearlySummary.calcCommonTotal(cc, "principal", "principal", "principal");
 
-      if (cc.deptApproved) cntDeptOk++;
-      if (cc.principalApproved) cntPrinOk++;
+      const deptApproved = Boolean(cc.deptApproved || kpi.deptApproved);
+      const prinApproved = Boolean(cc.principalApproved || kpi.principalApproved);
+
+      if (deptApproved) cntDeptOk++;
+      if (prinApproved) cntPrinOk++;
+
+      // Khóa màu xanh nhỏ ghi rõ ai duyệt
+      let lockBadgeHtml = `<span class="pill">⏳ Chưa duyệt</span>`;
+      if (deptApproved && prinApproved) {
+        lockBadgeHtml = `<span class="green-lock-pill">🔒 Tổ &amp; HT đã duyệt</span>`;
+      } else if (prinApproved) {
+        lockBadgeHtml = `<span class="green-lock-pill">🔒 HT đã duyệt</span>`;
+      } else if (deptApproved) {
+        lockBadgeHtml = `<span class="green-lock-pill">🔒 Tổ đã duyệt</span>`;
+      }
+
+      // Nút Duyệt / Bỏ duyệt từng hàng
+      let actionBtns = "";
+      if (isSchoolAdmin) {
+        if (!prinApproved) {
+          actionBtns += `<button type="button" class="btn btn-glass-emerald btn-xs" onclick="ApprovalDashboard.approveUserBoth('${u.id}')">✅ Duyệt</button>`;
+        }
+        if (prinApproved || deptApproved) {
+          actionBtns += `<button type="button" class="btn btn-glass-rose btn-xs" onclick="ApprovalDashboard.unapproveUserBoth('${u.id}')">🔓 Bỏ duyệt</button>`;
+        }
+      } else {
+        if (!deptApproved) {
+          actionBtns += `<button type="button" class="btn btn-glass-emerald btn-xs" onclick="ApprovalDashboard.approveUserBoth('${u.id}')">✅ Duyệt</button>`;
+        } else {
+          actionBtns += `<button type="button" class="btn btn-glass-rose btn-xs" onclick="ApprovalDashboard.unapproveUserBoth('${u.id}')">🔓 Bỏ duyệt</button>`;
+        }
+      }
 
       rowsHtml += `
         <tr>
-          <td class="text-center">${i + 1}</td>
-          <td><b>${u.fullName}</b><div class="muted" style="font-size:0.8rem">${u.jobTitle || "Giáo viên"} • ${u.username}</div></td>
-          <td>${dName}</td>
-          <td class="text-center">${aSelf.toFixed(2)} / ${aDept.toFixed(2)} / ${aPrin.toFixed(2)}</td>
-          <td class="text-center">${cc.deptApproved ? `<span class="pill pill-open">✅ Đã duyệt</span>` : `<span class="pill">⏳ Chờ tổ</span>`}</td>
-          <td class="text-center">${cc.principalApproved ? `<span class="pill pill-open">✅ Đã duyệt</span>` : `<span class="pill">⏳ Chờ HT</span>`}</td>
-          <td class="text-center">
-            <b>${sumB.totalB.toFixed(2)}</b> / ${sumB.totalBDept.toFixed(2)} / ${sumB.totalBPrin.toFixed(2)}
-            <div class="muted" style="font-size:0.78rem">${kpi.principalApproved ? "✅ HT duyệt 70đ" : kpi.deptApproved ? "✅ Tổ duyệt 70đ" : "⏳ Chưa duyệt 70đ"}</div>
+          <td class="text-center" style="vertical-align:middle"><b>${i + 1}</b></td>
+          <td style="vertical-align:middle">
+            <button type="button" class="apv-name-btn" title="Bấm vào tên để xem chi tiết 30 - 70 của ${u.fullName}" onclick="ApprovalDashboard.openUserChoiceModal('${u.id}')">${u.fullName}</button>
+            <div class="muted" style="font-size:0.8rem;margin-top:3px">
+              30đ: <b>${aSelf.toFixed(2)}</b> | 70đ: <b>${sumB.totalB.toFixed(2)}</b> • ${u.jobTitle || "Giáo viên"} (${dName})
+            </div>
           </td>
-          <td>
-            <div class="btn-group">
-              <button class="btn btn-glass-blue btn-xs" onclick="ApprovalDashboard.openUserCommon('${u.id}')">📋 BM 07 (30đ)</button>
-              <button class="btn btn-glass-cyan btn-xs" onclick="ApprovalDashboard.openUserKpi('${u.id}')">📝 KPI (70đ)</button>
-              ${!cc.deptApproved && (cur.role === "dept_head" || isSchoolWide)
-                ? `<button class="btn btn-glass-emerald btn-xs" onclick="ApprovalDashboard.quickApproveCommon('${u.id}','dept')">✅ Tổ duyệt 30đ</button>` : ""}
-              ${!cc.principalApproved && isSchoolWide
-                ? `<button class="btn btn-glass-emerald btn-xs" onclick="ApprovalDashboard.quickApproveCommon('${u.id}','principal')">✅ HT duyệt 30đ</button>` : ""}
+          <td style="vertical-align:middle">
+            <div class="btn-group" style="justify-content:space-between">
+              <div>${lockBadgeHtml}</div>
+              <div class="btn-group">${actionBtns}</div>
             </div>
           </td>
         </tr>`;
     }
 
-    const deptOptions = `<option value="ALL">🏫 Toàn trường (${users.length} người)</option>` +
-      depts.map(d => `<option value="${d.id}" ${this.filterDeptId === d.id ? "selected" : ""}>${d.name}</option>`).join("");
+    const deptOptions = `<option value="ALL">🏫 TOÀN TRƯỜNG (${users.length} người)</option>` +
+      depts.map(d => `<option value="${d.id}" ${this.filterDeptId === d.id ? "selected" : ""}>TỔ ${d.name.toUpperCase()}</option>`).join("");
     const periodOptions = window.APP_CONFIG.PERIODS.map(p =>
       `<option value="${p.id}" ${this.filterPeriodId === p.id ? "selected" : ""}>${p.label}</option>`
     ).join("");
@@ -74,14 +98,12 @@ window.ApprovalDashboard = {
     document.getElementById("approval-dashboard-container").innerHTML = `
       <div class="admin-card" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px">
         <div class="btn-group">
-          ${isSchoolWide ? `<label><b>Lọc Tổ:</b> <select id="apv-dept-sel" class="select-compact" onchange="ApprovalDashboard.onFilterChange()">${deptOptions}</select></label>` : ""}
+          ${isSchoolAdmin ? `<label><b>Phạm vi:</b> <select id="apv-dept-sel" class="select-compact" onchange="ApprovalDashboard.onFilterChange()">${deptOptions}</select></label>` : ""}
           <label><b>Quý đánh giá:</b> <select id="apv-period-sel" class="select-compact" onchange="ApprovalDashboard.onFilterChange()">${periodOptions}</select></label>
         </div>
         <div class="btn-group">
           <div class="axis-chip">Tổ đã duyệt: <b>${cntDeptOk}/${targetUsers.length}</b></div>
-          <div class="axis-chip ok">Hiệu trưởng đã duyệt: <b>${cntPrinOk}/${targetUsers.length}</b></div>
-          ${(cur.role === "dept_head" || isSchoolWide) ? `<button class="btn btn-glass-emerald btn-xs" onclick="ApprovalDashboard.bulkApprove('dept')">⚡ Duyệt nhanh tất cả Tổ (30đ)</button>` : ""}
-          ${isSchoolWide ? `<button class="btn btn-glass-blue btn-xs" onclick="ApprovalDashboard.bulkApprove('principal')">⚡ HT duyệt tất cả danh sách (30đ)</button>` : ""}
+          <div class="axis-chip ok">HT đã duyệt: <b>${cntPrinOk}/${targetUsers.length}</b></div>
         </div>
       </div>
 
@@ -89,18 +111,19 @@ window.ApprovalDashboard = {
         <table class="kpi-table">
           <thead>
             <tr>
-              <th style="width:48px">STT</th>
-              <th>Giáo viên / Chức danh</th>
-              <th>Tổ chuyên môn</th>
-              <th>Điểm A (Tự / Tổ / HT)</th>
-              <th>Trạng thái Tổ</th>
-              <th>Trạng thái HT</th>
-              <th>Điểm B (Tự / Tổ / HT)</th>
-              <th style="width:330px">Thao tác kiểm tra &amp; Phê duyệt</th>
+              <th style="width:65px">STT</th>
+              <th>Họ tên <span class="th-note">(Bấm vào tên giáo viên để xem chi tiết 30 - 70)</span></th>
+              <th style="width:410px">
+                <div>Trạng thái Duyệt &amp; Khóa</div>
+                <div class="btn-group" style="justify-content:center;margin-top:5px">
+                  <button type="button" class="btn btn-glass-emerald btn-xs" onclick="ApprovalDashboard.bulkApproveAll()">✅ Duyệt tất cả</button>
+                  <button type="button" class="btn btn-glass-rose btn-xs" onclick="ApprovalDashboard.bulkUnapproveAll()">🔓 Bỏ duyệt tất cả</button>
+                </div>
+              </th>
             </tr>
           </thead>
           <tbody>
-            ${rowsHtml || `<tr><td colspan="8" class="text-center">Không có thành viên nào trong bộ lọc này.</td></tr>`}
+            ${rowsHtml || `<tr><td colspan="3" class="text-center">Không có thành viên nào trong danh sách này.</td></tr>`}
           </tbody>
         </table>
       </div>`;
@@ -125,89 +148,185 @@ window.ApprovalDashboard = {
     }
   },
 
-  async openUserCommon(userId) {
+  // BẤM VÀO TÊN GIÁO VIÊN -> MỞ MODAL "ĐIỀN TIÊU CHÍ CHUNG 30 - KPI CÔNG VIỆC 70" CỦA RIÊNG GIÁO VIÊN ĐÓ
+  async openUserChoiceModal(userId) {
     const users = await window.DataService.getUsers();
     const u = users.find(x => x.id === userId);
     if (!u) return;
-    await window.App.switchTargetUser(u);
+    window.App.selectedPeriodId = this.filterPeriodId;
     window.CommonCriteria.currentPeriodId = this.filterPeriodId;
-    const ccSel = document.getElementById("common-period-select");
-    if (ccSel) ccSel.value = this.filterPeriodId;
-    await window.App.openSubModal("common-modal");
-  },
-
-  async openUserKpi(userId) {
-    const users = await window.DataService.getUsers();
-    const u = users.find(x => x.id === userId);
-    if (!u) return;
+    window.ModalKPI.currentPeriodId = this.filterPeriodId;
     await window.App.switchTargetUser(u);
-    await window.ModalKPI.open(this.filterPeriodId);
+    window.App.closeModal("approval-modal");
+    await window.App.openChoiceModal();
   },
 
-  async quickApproveCommon(userId, level) {
+  // DUYỆT & KHÓA ĐỒNG THỜI CẢ 30Đ LẪN 70Đ CHO 1 GIÁO VIÊN
+  async applyApprovalToUser(userId, approve) {
     const cur = window.App.currentUser;
-    const cc = await window.DataService.getCommonCriteria(userId, this.filterPeriodId);
+    const isAdmin = (cur.role === "admin");
+    const pid = this.filterPeriodId;
+
+    // 1. Phần 30 điểm (Biểu mẫu 07)
+    const cc = await window.DataService.getCommonCriteria(userId, pid);
     cc.self = cc.self || {};
     cc.dept = cc.dept || {};
     cc.principal = cc.principal || {};
+    cc.deptRowLocks = cc.deptRowLocks || {};
+    cc.prinRowLocks = cc.prinRowLocks || {};
 
-    window.CommonCriteria.ITEMS.forEach(it => {
-      if (cc.self[it.code] === undefined) cc.self[it.code] = it.max;
-      if (cc.dept[it.code] === undefined) cc.dept[it.code] = it.max;
-      if (cc.principal[it.code] === undefined) cc.principal[it.code] = it.max;
-    });
-
-    if (level === "dept") {
-      cc.deptApproved = true;
-      cc.deptApprovedBy = cur.fullName;
-      cc.deptApprovedAt = new Date().toISOString();
-    } else if (level === "principal") {
-      cc.principalApproved = true;
-      cc.principalApprovedBy = cur.fullName;
-      cc.principalApprovedAt = new Date().toISOString();
+    if (!approve && !isAdmin && cc.principalApproved) {
+      window.App.toast("Hồ sơ đã được Hiệu trưởng duyệt, vui lòng nhờ Hiệu trưởng Bỏ duyệt!", "error");
+      return false;
     }
 
-    await window.DataService.saveCommonCriteria(userId, this.filterPeriodId, cc);
-    window.App.toast("Đã duyệt nhanh Biểu mẫu 07!", "success");
-    await this.render();
-    window.App.refreshChoiceScores();
-  },
-
-  async bulkApprove(level) {
-    const cur = window.App.currentUser;
-    const isSchoolWide = (cur.role === "admin");
-    if (level === "principal" && !isSchoolWide) return;
-    if (!confirm(`Xác nhận duyệt nhanh toàn bộ danh sách đang lọc (${level === "dept" ? "cấp Tổ" : "cấp Hiệu trưởng"})?`)) return;
-
-    const users = await window.DataService.getUsers();
-    const targetUsers = isSchoolWide
-      ? (this.filterDeptId === "ALL" ? users : users.filter(u => u.departmentId === this.filterDeptId))
-      : users.filter(u => u.departmentId === cur.departmentId);
-
-    for (const u of targetUsers) {
-      const cc = await window.DataService.getCommonCriteria(u.id, this.filterPeriodId);
-      cc.self = cc.self || {};
-      cc.dept = cc.dept || {};
-      cc.principal = cc.principal || {};
+    if (approve) {
       window.CommonCriteria.ITEMS.forEach(it => {
         if (cc.self[it.code] === undefined) cc.self[it.code] = it.max;
         if (cc.dept[it.code] === undefined) cc.dept[it.code] = it.max;
         if (cc.principal[it.code] === undefined) cc.principal[it.code] = it.max;
+        if (isAdmin) cc.prinRowLocks[it.code] = true;
+        else cc.deptRowLocks[it.code] = true;
       });
-      if (level === "dept" && !cc.deptApproved) {
+      if (isAdmin) {
+        cc.principalApproved = true;
+        cc.principalApprovedBy = cur.fullName;
+        cc.principalApprovedAt = new Date().toISOString();
+      } else {
         cc.deptApproved = true;
         cc.deptApprovedBy = cur.fullName;
         cc.deptApprovedAt = new Date().toISOString();
       }
-      if (level === "principal" && !cc.principalApproved) {
-        cc.principalApproved = true;
-        cc.principalApprovedBy = cur.fullName;
-        cc.principalApprovedAt = new Date().toISOString();
+    } else {
+      if (isAdmin) {
+        // Hiệu trưởng / Admin bỏ duyệt -> mở khóa cả HT lẫn Tổ để GV sửa được ngay
+        cc.principalApproved = false;
+        cc.principalApprovedBy = "";
+        cc.deptApproved = false;
+        cc.deptApprovedBy = "";
+        cc.prinRowLocks = {};
+        cc.deptRowLocks = {};
+      } else {
+        cc.deptApproved = false;
+        cc.deptApprovedBy = "";
+        cc.deptRowLocks = {};
       }
-      await window.DataService.saveCommonCriteria(u.id, this.filterPeriodId, cc);
+    }
+    await window.DataService.saveCommonCriteria(userId, pid, cc);
+
+    // 2. Phần 70 điểm (Bảng KPI 16 cột)
+    const tasks = await window.DataService.getUserTasks(userId);
+    const kpi = await window.DataService.getPeriodKPI(userId, pid);
+    kpi.entries = kpi.entries || {};
+
+    if (!approve && !isAdmin && kpi.principalApproved) {
+      window.App.toast("KPI 70đ đã được Hiệu trưởng duyệt, vui lòng nhờ Hiệu trưởng Bỏ duyệt!", "error");
+      return false;
     }
 
-    window.App.toast(`Đã duyệt xong ${targetUsers.length} hồ sơ!`, "success");
+    tasks.forEach((t, idx) => {
+      const key = t.code || `ROW_${idx}`;
+      kpi.entries[key] = kpi.entries[key] || {
+        slMult: 90, slFracs: [{ num: "", den: "" }],
+        clMult: 90, clFracs: [{ num: "", den: "" }],
+        tdMult: 90, tdFracs: [{ num: "", den: "" }],
+        storageLoc: t.storageNote || "",
+        evidences: []
+      };
+      if (approve) {
+        if (isAdmin) kpi.entries[key].prinLocked = true;
+        else kpi.entries[key].deptLocked = true;
+      } else {
+        if (isAdmin) {
+          kpi.entries[key].prinLocked = false;
+          kpi.entries[key].deptLocked = false;
+        } else {
+          kpi.entries[key].deptLocked = false;
+        }
+      }
+    });
+
+    if (approve) {
+      if (isAdmin) {
+        kpi.principalApproved = true;
+        kpi.principalApprovedBy = cur.fullName;
+      } else {
+        kpi.deptApproved = true;
+        kpi.deptApprovedBy = cur.fullName;
+      }
+    } else {
+      if (isAdmin) {
+        kpi.principalApproved = false;
+        kpi.principalApprovedBy = "";
+        kpi.deptApproved = false;
+        kpi.deptApprovedBy = "";
+      } else {
+        kpi.deptApproved = false;
+        kpi.deptApprovedBy = "";
+      }
+    }
+
+    const sumB = window.KPICalculator.summarizePeriod(tasks, kpi.entries);
+    kpi.totalB = sumB.totalB;
+    kpi.totalBDept = sumB.totalBDept;
+    kpi.totalBPrin = sumB.totalBPrin;
+    kpi.byAxis = sumB.byAxis;
+    kpi.updatedAt = new Date().toISOString();
+    await window.DataService.savePeriodKPI(userId, pid, kpi);
+
+    return true;
+  },
+
+  async approveUserBoth(userId) {
+    const ok = await this.applyApprovalToUser(userId, true);
+    if (ok) {
+      window.App.toast("🔒 Đã duyệt & khóa cả Phần 30đ và 70đ!", "success");
+      await this.render();
+      window.App.refreshChoiceScores();
+    }
+  },
+
+  async unapproveUserBoth(userId) {
+    const ok = await this.applyApprovalToUser(userId, false);
+    if (ok) {
+      window.App.toast("🔓 Đã bỏ duyệt & mở khóa cho giáo viên sửa lại!", "success");
+      await this.render();
+      window.App.refreshChoiceScores();
+    }
+  },
+
+  async bulkApproveAll() {
+    const cur = window.App.currentUser;
+    const users = await window.DataService.getUsers();
+    const targetUsers = (cur.role === "admin" && this.filterDeptId === "ALL")
+      ? users
+      : users.filter(u => u.departmentId === (cur.role === "admin" ? this.filterDeptId : cur.departmentId));
+
+    if (!targetUsers.length) return;
+    if (!confirm(`Xác nhận DUYỆT TẤT CẢ (${targetUsers.length} thành viên) cho cả Phần 30đ và 70đ?`)) return;
+
+    for (const u of targetUsers) {
+      await this.applyApprovalToUser(u.id, true);
+    }
+    window.App.toast(`🔒 Đã duyệt tất cả ${targetUsers.length} hồ sơ!`, "success");
+    await this.render();
+    window.App.refreshChoiceScores();
+  },
+
+  async bulkUnapproveAll() {
+    const cur = window.App.currentUser;
+    const users = await window.DataService.getUsers();
+    const targetUsers = (cur.role === "admin" && this.filterDeptId === "ALL")
+      ? users
+      : users.filter(u => u.departmentId === (cur.role === "admin" ? this.filterDeptId : cur.departmentId));
+
+    if (!targetUsers.length) return;
+    if (!confirm(`Xác nhận BỎ DUYỆT TẤT CẢ (${targetUsers.length} thành viên) để mở khóa sửa lại?`)) return;
+
+    for (const u of targetUsers) {
+      await this.applyApprovalToUser(u.id, false);
+    }
+    window.App.toast(`🔓 Đã bỏ duyệt tất cả ${targetUsers.length} hồ sơ!`, "success");
     await this.render();
     window.App.refreshChoiceScores();
   }
