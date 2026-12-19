@@ -134,7 +134,6 @@ window.CommonCriteria = {
     this.data.reason = document.getElementById("cc-reason")?.value || "";
   },
 
-  // KHÓA / MỞ KHÓA TỪNG HÀNG Ở CỘT TỔ HOẶC CỘT HIỆU TRƯỞNG
   async toggleRowLock(code, level) {
     const role = window.App.currentUser.role;
     if (level === "dept" && role !== "dept_head" && role !== "admin") return;
@@ -150,7 +149,6 @@ window.CommonCriteria = {
     if (level === "dept") {
       const curLocked = this.isRowDeptLocked(code);
       if (curLocked && this.data.deptApproved) {
-        // Mở riêng dòng này từ trạng thái khóa cả cột
         this.data.deptApproved = false;
         this.ITEMS.forEach(it => { this.data.deptRowLocks[it.code] = (it.code !== code); });
       } else {
@@ -193,7 +191,7 @@ window.CommonCriteria = {
     await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
     this.render();
     window.App.refreshChoiceScores();
-    window.App.toast(nextState ? "🔒 Tổ đã duyệt & khóa cột Tổ!" : "🔓 Đã mở khóa cột Tổ (mất ổ khóa)!", "success");
+    window.App.toast(nextState ? "🔒 Tổ đã duyệt & khóa cột Tổ!" : "🔓 Đã mở khóa cột Tổ!", "success");
   },
 
   async togglePrincipalApproval() {
@@ -215,12 +213,13 @@ window.CommonCriteria = {
     await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
     this.render();
     window.App.refreshChoiceScores();
-    window.App.toast(nextState ? "🔒 Hiệu trưởng đã duyệt & khóa!" : "🔓 Đã mở khóa cột Hiệu trưởng (mất ổ khóa)!", "success");
+    window.App.toast(nextState ? "🔒 Hiệu trưởng đã duyệt & khóa!" : "🔓 Đã mở khóa cột Hiệu trưởng!", "success");
   },
 
   render() {
     const role = window.App.currentUser.role;
     const isAdmin = (role === "admin");
+    const isReviewer = (role === "admin" || role === "dept_head");
     const isSelf = window.App.currentUser.id === window.App.targetUser.id;
     const deptApp = Boolean(this.data.deptApproved);
     const prinApp = Boolean(this.data.principalApproved);
@@ -241,19 +240,24 @@ window.CommonCriteria = {
 
         const rowDeptLocked = this.isRowDeptLocked(it.code);
         const rowPrinLocked = this.isRowPrinLocked(it.code);
+        const anyRowLocked = rowDeptLocked || rowPrinLocked;
 
-        // Admin Tối cao được làm mọi quyền tùy ý (không bao giờ bị disable)
-        const canSelf = isAdmin || (isSelf && !rowDeptLocked && !rowPrinLocked);
-        const canDept = isAdmin || (role === "dept_head" && !rowDeptLocked && !rowPrinLocked);
+        const canSelf = isAdmin || (isSelf && !anyRowLocked);
+        const canDept = isAdmin || (role === "dept_head" && !anyRowLocked);
         const canPrin = isAdmin;
 
+        // Giáo viên KHÔNG thấy nút Duyệt nào; nếu bị khóa mới hiện khóa xanh nhỏ, không khóa thì hiện bình thường
         const deptLockCtrl = (role === "dept_head" || isAdmin)
-          ? `<button type="button" class="cc-lock-btn" title="${rowDeptLocked ? "Bấm để mở khóa" : "Bấm để duyệt & khóa dòng này"}" onclick="CommonCriteria.toggleRowLock('${it.code}', 'dept')">${rowDeptLocked ? "✅🔒" : "🔓"}</button>`
-          : (rowDeptLocked ? `<span class="cc-check-badge" title="Tổ đã duyệt & khóa">✅🔒</span>` : "");
+          ? `<button type="button" class="cc-lock-btn" title="${rowDeptLocked ? "Bấm để bỏ duyệt" : "Bấm để duyệt & khóa dòng này"}" onclick="CommonCriteria.toggleRowLock('${it.code}', 'dept')">${rowDeptLocked ? `<span class="green-lock-badge">🔒</span>` : "🔓"}</button>`
+          : (rowDeptLocked ? `<span class="green-lock-badge" title="Tổ đã duyệt">🔒</span>` : "");
 
         const prinLockCtrl = isAdmin
-          ? `<button type="button" class="cc-lock-btn" title="${rowPrinLocked ? "Bấm để mở khóa" : "Bấm để HT duyệt & khóa dòng này"}" onclick="CommonCriteria.toggleRowLock('${it.code}', 'principal')">${rowPrinLocked ? "✅🔒" : "🔓"}</button>`
-          : (rowPrinLocked ? `<span class="cc-check-badge" title="Hiệu trưởng đã duyệt & khóa">✅🔒</span>` : "");
+          ? `<button type="button" class="cc-lock-btn" title="${rowPrinLocked ? "Bấm để bỏ duyệt" : "Bấm để HT duyệt & khóa dòng này"}" onclick="CommonCriteria.toggleRowLock('${it.code}', 'principal')">${rowPrinLocked ? `<span class="green-lock-badge">🔒</span>` : "🔓"}</button>`
+          : (rowPrinLocked ? `<span class="green-lock-badge" title="Hiệu trưởng đã duyệt">🔒</span>` : "");
+
+        const selfLockMark = (!isAdmin && anyRowLocked)
+          ? `<span class="green-lock-badge" title="Đã khóa duyệt">🔒</span>`
+          : "";
 
         rowsHtml += `
           <tr>
@@ -261,18 +265,19 @@ window.CommonCriteria = {
             <td>${it.title}</td>
             <td class="text-center"><b>${it.max.toFixed(2)}</b></td>
             <td class="cc-score-td">
-              <div class="cc-cell-wrap ${(rowDeptLocked || rowPrinLocked) && !isAdmin ? "cc-locked-self" : ""}">
+              <div class="cc-cell-wrap ${!isAdmin && anyRowLocked ? "cc-locked-green" : ""}">
                 <input type="number" step="0.25" min="0" max="${it.max}" class="cc-full-inp" data-col="self" data-code="${it.code}" value="${s.toFixed(2)}" ${canSelf ? "" : "disabled"} oninput="CommonCriteria.onCellInput(this)" />
+                ${selfLockMark}
               </div>
             </td>
             <td class="cc-score-td">
-              <div class="cc-cell-wrap ${rowDeptLocked ? "cc-approved-cell" : ""}">
+              <div class="cc-cell-wrap ${rowDeptLocked ? "cc-locked-green" : ""}">
                 <input type="number" step="0.25" min="0" max="${it.max}" class="cc-full-inp" data-col="dept" data-code="${it.code}" value="${d.toFixed(2)}" ${canDept ? "" : "disabled"} oninput="CommonCriteria.onCellInput(this)" />
                 ${deptLockCtrl}
               </div>
             </td>
             <td class="cc-score-td">
-              <div class="cc-cell-wrap ${rowPrinLocked ? "cc-approved-cell" : ""}">
+              <div class="cc-cell-wrap ${rowPrinLocked ? "cc-locked-green" : ""}">
                 <input type="number" step="0.25" min="0" max="${it.max}" class="cc-full-inp" data-col="principal" data-code="${it.code}" value="${p.toFixed(2)}" ${canPrin ? "" : "disabled"} oninput="CommonCriteria.onCellInput(this)" />
                 ${prinLockCtrl}
               </div>
@@ -286,8 +291,8 @@ window.CommonCriteria = {
           <td>${grp.label}</td>
           <td class="text-center">${grp.max.toFixed(2)}</td>
           <td class="text-center" id="cc-sum-${grp.id}-self">${this.sumGroup("self", grp.id).toFixed(2)}</td>
-          <td class="text-center" id="cc-sum-${grp.id}-dept">${this.sumGroup("dept", grp.id).toFixed(2)} ${deptApp ? "✅🔒" : ""}</td>
-          <td class="text-center" id="cc-sum-${grp.id}-principal">${this.sumGroup("principal", grp.id).toFixed(2)} ${prinApp ? "✅🔒" : ""}</td>
+          <td class="text-center" id="cc-sum-${grp.id}-dept">${this.sumGroup("dept", grp.id).toFixed(2)} ${deptApp ? "🔒" : ""}</td>
+          <td class="text-center" id="cc-sum-${grp.id}-principal">${this.sumGroup("principal", grp.id).toFixed(2)} ${prinApp ? "🔒" : ""}</td>
         </tr>`;
     });
 
@@ -296,14 +301,25 @@ window.CommonCriteria = {
     const totalPrin = this.sumGroup("principal", "A1") + this.sumGroup("principal", "A2") + this.sumGroup("principal", "A3");
 
     const deptApproveBtn = (role === "dept_head" || isAdmin)
-      ? `<div style="margin-top:4px"><button type="button" class="btn btn-xs ${deptApp ? "btn-outline" : "btn-success"}" onclick="CommonCriteria.toggleDeptApproval()">${deptApp ? "🔓 Mở khóa cột Tổ" : "🔒 Duyệt & Khóa (Tổ)"}</button></div>`
+      ? `<div style="margin-top:4px"><button type="button" class="btn btn-xs ${deptApp ? "btn-outline" : "btn-success"}" onclick="CommonCriteria.toggleDeptApproval()">${deptApp ? "🔓 Bỏ duyệt cột Tổ" : "✅ Duyệt cột Tổ"}</button></div>`
       : "";
     const prinApproveBtn = isAdmin
-      ? `<div style="margin-top:4px"><button type="button" class="btn btn-xs ${prinApp ? "btn-outline" : "btn-success"}" onclick="CommonCriteria.togglePrincipalApproval()">${prinApp ? "🔓 Mở khóa (HT)" : "🔒 Duyệt & Khóa (HT)"}</button></div>`
+      ? `<div style="margin-top:4px"><button type="button" class="btn btn-xs ${prinApp ? "btn-outline" : "btn-success"}" onclick="CommonCriteria.togglePrincipalApproval()">${prinApp ? "🔓 Bỏ duyệt (HT)" : "✅ Duyệt (HT)"}</button></div>`
       : "";
 
     const u = window.App.targetUser;
     const pLabel = window.APP_CONFIG.PERIODS.find(p => p.id === this.currentPeriodId)?.label || this.currentPeriodId;
+
+    // Giáo viên chỉ thấy trạng thái khóa xanh nếu bị khóa; không bị khóa thì hiện bình thường
+    const statusPills = isReviewer
+      ? `<div class="btn-group">
+           ${deptApp ? `<span class="green-lock-pill">🔒 Tổ đã duyệt (${this.data.deptApprovedBy || "Tổ trưởng"})</span>` : `<span class="pill">⏳ Tổ chưa duyệt</span>`}
+           ${prinApp ? `<span class="green-lock-pill">🔒 HT đã duyệt</span>` : `<span class="pill">⏳ HT chưa duyệt</span>`}
+         </div>`
+      : `<div class="btn-group">
+           ${deptApp ? `<span class="green-lock-pill">🔒 Tổ đã duyệt</span>` : ""}
+           ${prinApp ? `<span class="green-lock-pill">🔒 HT đã duyệt</span>` : ""}
+         </div>`;
 
     document.getElementById("common-criteria-container").innerHTML = `
       <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;margin-bottom:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
@@ -311,10 +327,7 @@ window.CommonCriteria = {
           <b>CHẤM ĐIỂM TIÊU CHÍ CHUNG 30 ĐIỂM (Biểu mẫu 07 — Phụ lục 5)</b><br/>
           <span class="muted">Họ và tên: <b>${u.fullName}</b> (${u.jobTitle || "Giáo viên"}) • Kỳ: <b>${pLabel}</b></span>
         </div>
-        <div class="btn-group">
-          ${deptApp ? `<span class="pill pill-open">🔒 Tổ đã duyệt (${this.data.deptApprovedBy || "Tổ trưởng"})</span>` : `<span class="pill">🔓 Tổ đang mở</span>`}
-          ${prinApp ? `<span class="pill pill-open">🔒 Hiệu trưởng đã duyệt</span>` : `<span class="pill">🔓 Hiệu trưởng đang mở</span>`}
-        </div>
+        ${statusPills}
       </div>
 
       <div class="axis-badges">
@@ -330,9 +343,9 @@ window.CommonCriteria = {
               <th style="width:65px">Mã</th>
               <th>Tiêu chí (Đầy đủ nội dung Biểu mẫu 07)</th>
               <th style="width:82px">Tối đa</th>
-              <th style="width:120px">Tự chấm</th>
-              <th style="width:175px">Tổ (Đơn vị cấu thành)${deptApproveBtn}</th>
-              <th style="width:175px">Hiệu trưởng${prinApproveBtn}</th>
+              <th style="width:125px">Tự chấm</th>
+              <th style="width:180px">Tổ (Đơn vị cấu thành)${deptApproveBtn}</th>
+              <th style="width:180px">Hiệu trưởng${prinApproveBtn}</th>
             </tr>
           </thead>
           <tbody>
@@ -342,8 +355,8 @@ window.CommonCriteria = {
               <td>TỔNG ĐIỂM TIÊU CHÍ CHUNG (Chuyển vào Biểu mẫu 01, 03, 04)</td>
               <td class="text-center">30.00</td>
               <td class="text-center" id="cc-total-self">${totalSelf.toFixed(2)}</td>
-              <td class="text-center" id="cc-total-dept">${totalDept.toFixed(2)} ${deptApp ? "✅🔒" : ""}</td>
-              <td class="text-center" id="cc-total-principal">${totalPrin.toFixed(2)} ${prinApp ? "✅🔒" : ""}</td>
+              <td class="text-center" id="cc-total-dept">${totalDept.toFixed(2)} ${deptApp ? "🔒" : ""}</td>
+              <td class="text-center" id="cc-total-principal">${totalPrin.toFixed(2)} ${prinApp ? "🔒" : ""}</td>
             </tr>
           </tbody>
         </table>
