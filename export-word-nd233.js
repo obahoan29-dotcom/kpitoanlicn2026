@@ -15,8 +15,8 @@ window.ExportWordND233 = {
       <style>
         @page { size: A4 ${landscape ? "landscape" : "portrait"}; margin: 1.4cm; }
         body { font-family: "Times New Roman", serif; font-size: 11.5pt; line-height: 1.35; color: #000; }
-        table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 10pt; }
-        th, td { border: 1px solid #000; padding: 4px 6px; vertical-align: top; }
+        table { border-collapse: collapse; width: 100%; margin: 8px 0; font-size: 9.5pt; }
+        th, td { border: 1px solid #000; padding: 4px 5px; vertical-align: top; }
         th { background: #f1f5f9; font-weight: bold; text-align: center; }
         .no-border td { border: none !important; background: transparent !important; }
         .center { text-align: center; } .right { text-align: right; } .bold { font-weight: bold; }
@@ -64,19 +64,38 @@ window.ExportWordND233 = {
     const pLabel = window.APP_CONFIG.PERIODS.find(p => p.id === pid)?.label || pid;
     const tasks = await window.DataService.getUserTasks(u.id);
     const kpiData = await window.DataService.getPeriodKPI(u.id, pid);
+    const adminHints = await window.DataService.getKpiHints();
     const entries = kpiData.entries || {};
     const sumB = window.KPICalculator.summarizePeriod(tasks, entries);
+
     const rows = tasks.map((t, i) => {
       const e = entries[t.code] || {};
       const m = window.KPICalculator.calcEntryMetrics(t.points, e);
       const selfSc = e.manualScore !== undefined ? Number(e.manualScore) : m.score;
       const deptSc = e.deptScore !== undefined ? Number(e.deptScore) : selfSc;
       const prinSc = e.prinScore !== undefined ? Number(e.prinScore) : deptSc;
+
+      // Cột 9 & Cột 10 gộp SL / CL / TĐ
+      const h = adminHints[i] || {};
+      const slTxt = String(e.slHint || "").trim() || String(h.sl || "").trim() || "—";
+      const clTxt = String(e.clHint || "").trim() || String(h.cl || "").trim() || "—";
+      const tdTxt = String(e.tdHint || "").trim() || String(h.td || "").trim() || "—";
+      const col9Html = `<b>SL:</b> ${slTxt}<br/><b>CL:</b> ${clTxt}<br/><b>TĐ:</b> ${tdTxt}`;
+
+      // Cột 11 công thức phân số
+      const fSl = window.KPICalculator.formatFractionsFormula(e.slMult ?? 90, e.slFracs) || `${m.slPct.toFixed(2)}%`;
+      const fCl = window.KPICalculator.formatFractionsFormula(e.clMult ?? 90, e.clFracs) || `${m.clPct.toFixed(2)}%`;
+      const fTd = window.KPICalculator.formatFractionsFormula(e.tdMult ?? 90, e.tdFracs) || `${m.tdPct.toFixed(2)}%`;
+      const col11Html = `SL: ${fSl}<br/>CL: ${fCl}<br/>TĐ: ${fTd}`;
+
       return `<tr>
-        <td class="center">${i + 1}</td><td class="center">${t.axis} / ${t.code}</td><td>${t.task}</td>
-        <td>${e.resultBasis || e.storageLoc || ""}</td>
+        <td class="center">${i + 1}</td>
+        <td class="center">${t.axis} / ${t.code}</td>
+        <td>${t.task}</td>
+        <td>${col9Html}</td>
         <td class="center">${Number(t.points).toFixed(2)}</td>
-        <td class="center">${m.slPct.toFixed(2)}%</td><td class="center">${m.clPct.toFixed(2)}%</td><td class="center">${m.tdPct.toFixed(2)}%</td>
+        <td>${col11Html}</td>
+        <td class="center">${m.slPct.toFixed(2)}%<br/>${m.clPct.toFixed(2)}%<br/>${m.tdPct.toFixed(2)}%</td>
         <td class="center">${m.kpiTotal.toFixed(2)}%</td>
         <td class="center">${selfSc.toFixed(2)}</td>
         <td class="center">${deptSc.toFixed(2)}</td>
@@ -84,9 +103,10 @@ window.ExportWordND233 = {
         <td>${(e.evidences || []).map(x => x.name).join(", ") || e.storageLoc || t.storageNote}</td>
       </tr>`;
     }).join("");
+
     const body = `${this.headerBlock("Biểu mẫu 03 (Phụ lục 5)")}<p class="center bold" style="font-size:13pt">BẢNG THEO DÕI VÀ TÍNH ĐIỂM KẾT QUẢ QUÝ</p><p class="center">Kỳ: <b>${pLabel}</b></p>${await this.userInfoBlock(u)}
-      <table><tr><th>STT</th><th>Trục / Mã</th><th>Chỉ tiêu &amp; mốc được giao</th><th>Kết quả &amp; căn cứ</th><th>Điểm giao</th><th>SL(%)</th><th>CL(%)</th><th>TĐ(%)</th><th>KPI(%)</th><th>Tự đạt</th><th>Tổ</th><th>HT</th><th>Minh chứng</th></tr>
-      ${rows}<tr class="bold"><td colspan="4" class="center">Tổng phần B</td><td class="center">70,00</td><td colspan="4"></td><td class="center">${sumB.totalB.toFixed(2)}</td><td class="center">${sumB.totalBDept.toFixed(2)}</td><td class="center">${sumB.totalBPrin.toFixed(2)}</td><td></td></tr></table>`;
+      <table><tr><th>STT</th><th>Trục / Mã</th><th>Nhiệm vụ được giao</th><th>Kết quả &amp; căn cứ (SL/CL/TĐ)</th><th>Điểm giao</th><th>Công thức phân số</th><th>Mức chấm (%)</th><th>KPI(%)</th><th>Tự đạt</th><th>Tổ</th><th>HT</th><th>Minh chứng / Nơi lưu</th></tr>
+      ${rows}<tr class="bold"><td colspan="4" class="center">Tổng phần B</td><td class="center">70,00</td><td colspan="3"></td><td class="center">${sumB.totalB.toFixed(2)}</td><td class="center">${sumB.totalBDept.toFixed(2)}</td><td class="center">${sumB.totalBPrin.toFixed(2)}</td><td></td></tr></table>`;
     return this.wrapWordHtml("Biểu mẫu 03", body, true);
   },
 
@@ -215,7 +235,6 @@ window.ExportWordND233 = {
     this.downloadDoc(`so 6_Phieu_xep_loai_chat_luong_vien_chuc_ND233_${window.App.targetUser.username}.doc`, htmlDoc);
   },
 
-  // XUẤT HÀNG LOẠT WORD/ZIP CẢ TỔ HOẶC CẢ TRƯỜNG CHỈ BẰNG 1 CÚ BẤM
   async exportBatchZip(scope = "dept", customDeptId = null, customPid = null) {
     if (typeof window.JSZip === "undefined") {
       return window.App.toast("Chưa tải được thư viện JSZip (kiểm tra kết nối mạng)!", "error");
