@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hệ thống Đánh giá &amp; Tổng hợp KPI – THPT Yên Khánh B</title>
+  <title>Hệ thống Đánh giá &amp; Tổng hợp KPI – Tổ Toán - Lí - CN Trường THPT Yên Khánh B</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
@@ -37,31 +37,25 @@
     <header id="portal-top-banner" class="portal-banner">
       <div class="banner-inner">
         <div class="banner-left">
-          <div class="school-logo">🏫<br/><span>YKB</span></div>
+          <div class="school-logo">🏫<br/><span id="ykb-secret-admin" onclick="App.openSupremeAdmin()" style="user-select:none;cursor:default;display:inline-block;padding:1px 4px">YKB</span></div>
           <div>
             <div class="banner-kicker">SỞ GIÁO DỤC VÀ ĐÀO TẠO TỈNH NINH BÌNH • QĐ 195/QĐ-YKB</div>
-            <h1 class="banner-title">HỆ THỐNG ĐÁNH GIÁ &amp; TỔNG HỢP KPI – THPT YÊN KHÁNH B</h1>
-            <div class="banner-sub">Ban Giám hiệu, các Tổ chuyên môn &amp; Tổ Văn phòng • Năm học 2026–2027 • Chuẩn NĐ 233/2026/NĐ-CP</div>
+            <h1 class="banner-title">HỆ THỐNG ĐÁNH GIÁ &amp; TỔNG HỢP KPI – TỔ TOÁN - LÍ - CN TRƯỜNG THPT YÊN KHÁNH B</h1>
+            <div class="banner-sub">Năm học 2026–2027 • Chuẩn NĐ 233/2026/NĐ-CP</div>
             <div class="banner-pills">
               <button class="pill-btn" onclick="App.openGuideOnly()">📖 Xem hướng dẫn chấm KPI</button>
-              <button class="pill-btn" onclick="App.toast('Liên hệ Quản trị: Tổ Toán - Lý - CN (Trường THPT Yên Khánh B)', 'success')">📞 Liên hệ</button>
-              <button class="pill-btn" onclick="App.openSupremeAddTeacher()">➕ Thêm Giáo viên</button>
               <button class="pill-btn" onclick="App.toggleTheme()">🌙 Tối / Sáng</button>
             </div>
           </div>
-        </div>
-        <div class="banner-right">
-          <button class="btn-admin-supreme" onclick="App.openSupremeAdmin()">👑 Admin tối cao</button>
         </div>
       </div>
     </header>
 
     <section class="portal-card hero-cover-card">
       <div id="portal-cover-box" class="cover-img-wrap">
-        <img id="portal-cover-img" src="" alt="Tập thể Hội đồng Sư phạm Trường THPT Yên Khánh B" />
+        <img id="portal-cover-img" src="" alt="Trường THPT Yên Khánh B" />
       </div>
-      <div class="cover-caption-bar">
-        <span>✨ Tập thể Hội đồng Sư phạm Trường THPT Yên Khánh B • Đoàn kết – Kỷ cương – Sáng tạo – Phát triển</span>
+      <div class="cover-caption-bar" style="justify-content:flex-end">
         <button id="btn-toggle-cover" class="btn btn-outline btn-xs" onclick="App.toggleCoverPhoto()">🔽 Ẩn ảnh bìa trường</button>
       </div>
     </section>
