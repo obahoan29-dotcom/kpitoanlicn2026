@@ -1,4 +1,4 @@
-/ Kho lưu trữ cục bộ dung lượng lớn bằng IndexedDB (chạy tốt không cần Supabase / Google Drive)
+// Kho lưu trữ cục bộ dung lượng lớn bằng IndexedDB
 window.LocalVault = {
   DB_NAME: "YKB_EVIDENCE_VAULT",
   STORE_NAME: "files",
@@ -29,19 +29,24 @@ window.LocalVault = {
       r.onerror = rej;
       r.readAsDataURL(file);
     });
-    await new Promise((resolve, reject) => {
+    await this.putRecord({
+      id,
+      name: file.name,
+      type: file.type,
+      dataUrl,
+      createdAt: new Date().toISOString()
+    });
+    return { id, dataUrl };
+  },
+
+  async putRecord(record) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
       const tx = db.transaction(this.STORE_NAME, "readwrite");
-      tx.objectStore(this.STORE_NAME).put({
-        id,
-        name: file.name,
-        type: file.type,
-        dataUrl,
-        createdAt: new Date().toISOString()
-      });
+      tx.objectStore(this.STORE_NAME).put(record);
       tx.oncomplete = resolve;
       tx.onerror = () => reject(tx.error);
     });
-    return { id, dataUrl };
   },
 
   async getFile(id) {
@@ -55,16 +60,10 @@ window.LocalVault = {
   },
 
   async putVisual(id, dataUrl) {
-    const db = await this.open();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(this.STORE_NAME, "readwrite");
-      tx.objectStore(this.STORE_NAME).put({
-        id,
-        dataUrl,
-        updatedAt: new Date().toISOString()
-      });
-      tx.oncomplete = resolve;
-      tx.onerror = () => reject(tx.error);
+    return this.putRecord({
+      id,
+      dataUrl,
+      updatedAt: new Date().toISOString()
     });
   },
 
