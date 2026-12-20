@@ -4,6 +4,7 @@ window.DataService = {
   cloudReady: false,
   _cloudBootFailed: false,
   _cloudBootPromise: null,
+  _memDB: null,
   DEFAULT_PASSWORD: "123456",
 
   init() {
@@ -66,9 +67,12 @@ window.DataService = {
     if (el) el.innerHTML = msg;
   },
 
-  async ensureCloudReady() {
-    if (this.isCloudMode && this._cloudBootPromise) {
-      await this._cloudBootPromise;
+  async ensureCloudReady(timeoutMs = 2500) {
+    if (this.isCloudMode && this._cloudBootPromise && !this.cloudReady && !this._cloudBootFailed) {
+      await Promise.race([
+        this._cloudBootPromise,
+        new Promise(res => setTimeout(res, timeoutMs))
+      ]);
     }
   },
 
@@ -91,6 +95,7 @@ window.DataService = {
       this.cloudReady = true;
       this._cloudBootFailed = false;
       this.refreshSyncBar();
+      window.App?.onCloudSynced?.();
     } catch (err) {
       console.warn("Supabase chưa sẵn sàng, tạm dùng dữ liệu tại máy:", err);
       this.cloudReady = false;
@@ -276,20 +281,27 @@ window.DataService = {
     if (showToast) window.App?.toast("🔄 Đã tải dữ liệu mới nhất từ máy chủ!", "success");
   },
 
-  async _syncSettingsRow() {
+  _syncCloudBackground(promise) {
+    if (!promise || typeof promise.then !== "function") return;
+    promise.catch(err => console.warn("Background cloud sync warning:", err));
+  },
+
+  _syncSettingsRow() {
     if (!this.cloudReady || !this.supabase) return;
     const db = this.getLocalDB();
     const s = db.settings || {};
-    await this.supabase.from("kpi_app_settings").upsert({
-      id: 1,
-      top_banner_url: s.topBannerUrl || "",
-      cover_photo_url: s.coverPhotoUrl || "",
-      gas_drive_webhook_url: s.gasDriveWebhookUrl || "",
-      kpi_hints: s.kpiHints || {},
-      guide_pdfs: s.guidePdfs || {},
-      period_locks: db.periodLocks || {},
-      updated_at: new Date().toISOString()
-    });
+    this._syncCloudBackground(
+      this.supabase.from("kpi_app_settings").upsert({
+        id: 1,
+        top_banner_url: s.topBannerUrl || "",
+        cover_photo_url: s.coverPhotoUrl || "",
+        gas_drive_webhook_url: s.gasDriveWebhookUrl || "",
+        kpi_hints: s.kpiHints || {},
+        guide_pdfs: s.guidePdfs || {},
+        period_locks: db.periodLocks || {},
+        updated_at: new Date().toISOString()
+      })
+    );
   },
 
   cleanupAndHydrateLocal() {
@@ -344,11 +356,20 @@ window.DataService = {
       commonCriteria: {},
       yearlyRemarks: {}
     };
+    this._memDB = db;
     localStorage.setItem(KEY, JSON.stringify(db));
   },
 
-  getLocalDB() { return JSON.parse(localStorage.getItem("YKB_KPI_DB_V3") || "{}"); },
-  saveLocalDB(db) { localStorage.setItem("YKB_KPI_DB_V3", JSON.stringify(db)); },
+  getLocalDB() {
+    if (this._memDB) return this._memDB;
+    this._memDB = JSON.parse(localStorage.getItem("YKB_KPI_DB_V3") || "{}");
+    return this._memDB;
+  },
+
+  saveLocalDB(db) {
+    this._memDB = db;
+    localStorage.setItem("YKB_KPI_DB_V3", JSON.stringify(db));
+  },
 
   removeAccents(str) {
     return String(str || "")
@@ -391,8 +412,7 @@ window.DataService = {
     db.users.push(userObj);
     this.saveLocalDB(db);
     if (this.cloudReady && this.supabase) {
-      const { error } = await this.supabase.from("kpi_users").upsert(this.userToRow(userObj));
-      if (error) console.warn("Supabase createUser error:", error);
+      this._syncCloudBackground(this.supabase.from("kpi_users").upsert(this.userToRow(userObj)));
     }
     return userObj;
   },
@@ -407,12 +427,12 @@ window.DataService = {
 
     if (this.cloudReady && this.supabase) {
       if (newUsers.length) {
-        await this.supabase.from("kpi_users").upsert(newUsers.map(u => this.userToRow(u)));
+        this._syncCloudBackground(this.supabase.from("kpi_users").upsert(newUsers.map(u => this.userToRow(u))));
       }
       const taskRows = Object.entries(newTasksMap).map(([user_id, tasks]) => ({
         user_id, tasks, updated_at: new Date().toISOString()
       }));
-      if (taskRows.length) await this.supabase.from("kpi_user_tasks").upsert(taskRows);
+      if (taskRows.length) this._syncCloudBackground(this.supabase.from("kpi_user_tasks").upsert(taskRows));
     }
   },
 
@@ -423,8 +443,7 @@ window.DataService = {
     db.users[idx] = { ...db.users[idx], ...patch };
     this.saveLocalDB(db);
     if (this.cloudReady && this.supabase) {
-      const { error } = await this.supabase.from("kpi_users").upsert(this.userToRow(db.users[idx]));
-      if (error) console.warn("Supabase updateUser error:", error);
+      this._syncCloudBackground(this.supabase.from("kpi_users").upsert(this.userToRow(db.users[idx])));
     }
     return db.users[idx];
   },
@@ -439,7 +458,7 @@ window.DataService = {
     this.saveLocalDB(db);
 
     if (this.cloudReady && this.supabase) {
-      await this.supabase.from("kpi_users").delete().eq("id", userId);
+      this._syncCloudBackground(this.supabase.from("kpi_users").delete().eq("id", userId));
     }
   },
 
@@ -455,7 +474,7 @@ window.DataService = {
     db.departments.push(newDept);
     this.saveLocalDB(db);
     if (this.cloudReady && this.supabase) {
-      await this.supabase.from("kpi_departments").upsert(this.deptToRow(newDept, db.departments.length));
+      this._syncCloudBackground(this.supabase.from("kpi_departments").upsert(this.deptToRow(newDept, db.departments.length)));
     }
     return newDept;
   },
@@ -468,7 +487,7 @@ window.DataService = {
       db.departments[idx] = { ...db.departments[idx], ...patch };
       this.saveLocalDB(db);
       if (this.cloudReady && this.supabase) {
-        await this.supabase.from("kpi_departments").upsert(this.deptToRow(db.departments[idx], idx + 1));
+        this._syncCloudBackground(this.supabase.from("kpi_departments").upsert(this.deptToRow(db.departments[idx], idx + 1)));
       }
       return db.departments[idx];
     }
@@ -485,8 +504,8 @@ window.DataService = {
     this.saveLocalDB(db);
 
     if (this.cloudReady && this.supabase) {
-      await this.supabase.from("kpi_users").update({ department_id: fallbackDeptId }).eq("department_id", deptId);
-      await this.supabase.from("kpi_departments").delete().eq("id", deptId);
+      this._syncCloudBackground(this.supabase.from("kpi_users").update({ department_id: fallbackDeptId }).eq("department_id", deptId));
+      this._syncCloudBackground(this.supabase.from("kpi_departments").delete().eq("id", deptId));
     }
   },
 
@@ -500,7 +519,7 @@ window.DataService = {
     db.settings = db.settings || {};
     db.settings.kpiHints = hintsMap;
     this.saveLocalDB(db);
-    await this._syncSettingsRow();
+    this._syncSettingsRow();
   },
 
   async getGuidePdfsMap() {
@@ -514,7 +533,7 @@ window.DataService = {
     db.settings.guidePdfs = db.settings.guidePdfs || {};
     db.settings.guidePdfs[guideId] = { ...(db.settings.guidePdfs[guideId] || {}), ...meta };
     this.saveLocalDB(db);
-    await this._syncSettingsRow();
+    this._syncSettingsRow();
   },
 
   async saveGasDriveWebhookUrl(url) {
@@ -524,7 +543,7 @@ window.DataService = {
     db.settings.gasDriveWebhookUrl = clean;
     this.saveLocalDB(db);
     window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL = clean;
-    await this._syncSettingsRow();
+    this._syncSettingsRow();
   },
 
   async resetUserPasswordToDefault(userId) {
@@ -535,7 +554,7 @@ window.DataService = {
   },
 
   async login(username, password) {
-    await this.ensureCloudReady();
+    await this.ensureCloudReady(2200);
     const cleanUser = username.trim().toLowerCase();
     const users = await this.getUsers();
     const depts = await this.getDepartments();
@@ -554,57 +573,15 @@ window.DataService = {
   },
 
   async getUsers() {
-    await this.ensureCloudReady();
-    if (this.cloudReady && this.supabase) {
-      const { data, error } = await this.supabase.from("kpi_users").select("*").order("full_name", { ascending: true });
-      if (!error && Array.isArray(data)) {
-        const mapped = data.map(r => this.rowToUser(r));
-        const db = this.getLocalDB();
-        db.users = mapped;
-        this.saveLocalDB(db);
-        return mapped;
-      }
-    }
     return this.getLocalDB().users || [];
   },
 
   async getDepartments() {
-    await this.ensureCloudReady();
-    if (this.cloudReady && this.supabase) {
-      const { data, error } = await this.supabase.from("kpi_departments").select("*").order("sort_order", { ascending: true });
-      if (!error && Array.isArray(data)) {
-        const mapped = data.map(r => this.rowToDept(r)).filter(d => String(d.name || "").trim().toUpperCase() !== "T");
-        const db = this.getLocalDB();
-        db.departments = mapped;
-        this.saveLocalDB(db);
-        return mapped;
-      }
-    }
     const list = this.getLocalDB().departments || window.APP_CONFIG.DEPARTMENTS;
     return list.filter(d => String(d.name || "").trim().toUpperCase() !== "T");
   },
 
   async getSettings() {
-    await this.ensureCloudReady();
-    if (this.cloudReady && this.supabase) {
-      const { data, error } = await this.supabase.from("kpi_app_settings").select("*").eq("id", 1).maybeSingle();
-      if (!error && data) {
-        const db = this.getLocalDB();
-        db.settings = {
-          topBannerUrl: data.top_banner_url || "",
-          coverPhotoUrl: data.cover_photo_url || "",
-          gasDriveWebhookUrl: data.gas_drive_webhook_url || "",
-          kpiHints: data.kpi_hints || {},
-          guidePdfs: data.guide_pdfs || {}
-        };
-        db.periodLocks = data.period_locks || {};
-        this.saveLocalDB(db);
-        if (db.settings.gasDriveWebhookUrl) {
-          window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL = db.settings.gasDriveWebhookUrl;
-        }
-        return db.settings;
-      }
-    }
     return this.getLocalDB().settings || {};
   },
 
@@ -612,21 +589,10 @@ window.DataService = {
     const db = this.getLocalDB();
     db.settings = { ...(db.settings || {}), ...patch };
     this.saveLocalDB(db);
-    await this._syncSettingsRow();
+    this._syncSettingsRow();
   },
 
   async getUserTasks(userId) {
-    await this.ensureCloudReady();
-    if (this.cloudReady && this.supabase) {
-      const { data, error } = await this.supabase.from("kpi_user_tasks").select("tasks").eq("user_id", userId).maybeSingle();
-      if (!error && data) {
-        const db = this.getLocalDB();
-        db.tasksByUser = db.tasksByUser || {};
-        db.tasksByUser[userId] = data.tasks || [];
-        this.saveLocalDB(db);
-        return data.tasks || [];
-      }
-    }
     const db = this.getLocalDB();
     return (db.tasksByUser && db.tasksByUser[userId]) || [];
   },
@@ -637,25 +603,16 @@ window.DataService = {
     db.tasksByUser[userId] = tasks;
     this.saveLocalDB(db);
     if (this.cloudReady && this.supabase) {
-      await this.supabase.from("kpi_user_tasks").upsert({
-        user_id: userId, tasks, updated_at: new Date().toISOString()
-      });
+      this._syncCloudBackground(
+        this.supabase.from("kpi_user_tasks").upsert({
+          user_id: userId, tasks, updated_at: new Date().toISOString()
+        })
+      );
     }
   },
 
   async getPeriodKPI(userId, periodId) {
-    await this.ensureCloudReady();
     const key = `${userId}__${periodId}`;
-    if (this.cloudReady && this.supabase) {
-      const { data, error } = await this.supabase.from("kpi_period_entries").select("payload").eq("key", key).maybeSingle();
-      if (!error && data) {
-        const db = this.getLocalDB();
-        db.kpiSubmissions = db.kpiSubmissions || {};
-        db.kpiSubmissions[key] = data.payload || { entries: {}, note: "" };
-        this.saveLocalDB(db);
-        return db.kpiSubmissions[key];
-      }
-    }
     const db = this.getLocalDB();
     return (db.kpiSubmissions && db.kpiSubmissions[key]) || { entries: {}, note: "" };
   },
@@ -667,25 +624,16 @@ window.DataService = {
     db.kpiSubmissions[key] = payload;
     this.saveLocalDB(db);
     if (this.cloudReady && this.supabase) {
-      await this.supabase.from("kpi_period_entries").upsert({
-        key, user_id: userId, period_id: periodId, payload, updated_at: new Date().toISOString()
-      });
+      this._syncCloudBackground(
+        this.supabase.from("kpi_period_entries").upsert({
+          key, user_id: userId, period_id: periodId, payload, updated_at: new Date().toISOString()
+        })
+      );
     }
   },
 
   async getCommonCriteria(userId, periodId) {
-    await this.ensureCloudReady();
     const key = `${userId}__${periodId}`;
-    if (this.cloudReady && this.supabase) {
-      const { data, error } = await this.supabase.from("kpi_common_entries").select("payload").eq("key", key).maybeSingle();
-      if (!error && data) {
-        const db = this.getLocalDB();
-        db.commonCriteria = db.commonCriteria || {};
-        db.commonCriteria[key] = data.payload || {};
-        this.saveLocalDB(db);
-        return db.commonCriteria[key];
-      }
-    }
     const db = this.getLocalDB();
     return (db.commonCriteria && db.commonCriteria[key]) || {
       self: {}, dept: {}, principal: {},
@@ -702,24 +650,15 @@ window.DataService = {
     db.commonCriteria[key] = scores;
     this.saveLocalDB(db);
     if (this.cloudReady && this.supabase) {
-      await this.supabase.from("kpi_common_entries").upsert({
-        key, user_id: userId, period_id: periodId, payload: scores, updated_at: new Date().toISOString()
-      });
+      this._syncCloudBackground(
+        this.supabase.from("kpi_common_entries").upsert({
+          key, user_id: userId, period_id: periodId, payload: scores, updated_at: new Date().toISOString()
+        })
+      );
     }
   },
 
   async getYearlyRemarks(userId) {
-    await this.ensureCloudReady();
-    if (this.cloudReady && this.supabase) {
-      const { data, error } = await this.supabase.from("kpi_yearly_remarks").select("remarks").eq("user_id", userId).maybeSingle();
-      if (!error && data) {
-        const db = this.getLocalDB();
-        db.yearlyRemarks = db.yearlyRemarks || {};
-        db.yearlyRemarks[userId] = data.remarks || {};
-        this.saveLocalDB(db);
-        return db.yearlyRemarks[userId];
-      }
-    }
     return (this.getLocalDB().yearlyRemarks || {})[userId] || {};
   },
 
@@ -729,14 +668,15 @@ window.DataService = {
     db.yearlyRemarks[userId] = remarks;
     this.saveLocalDB(db);
     if (this.cloudReady && this.supabase) {
-      await this.supabase.from("kpi_yearly_remarks").upsert({
-        user_id: userId, remarks, updated_at: new Date().toISOString()
-      });
+      this._syncCloudBackground(
+        this.supabase.from("kpi_yearly_remarks").upsert({
+          user_id: userId, remarks, updated_at: new Date().toISOString()
+        })
+      );
     }
   },
 
   async getPeriodLocks() {
-    await this.getSettings();
     return this.getLocalDB().periodLocks || {};
   },
 
@@ -745,7 +685,7 @@ window.DataService = {
     db.periodLocks = db.periodLocks || {};
     db.periodLocks[periodId] = locked;
     this.saveLocalDB(db);
-    await this._syncSettingsRow();
+    this._syncSettingsRow();
   },
 
   async exportFullBackupJSON() {
