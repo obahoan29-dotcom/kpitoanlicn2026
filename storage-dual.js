@@ -205,10 +205,16 @@ window.StorageDual = {
     return data;
   },
 
-  async uploadEvidence(rawFile, meta) {
+  async uploadEvidence(rawFile, meta, onProgress = null) {
+    const report = (pct) => {
+      if (typeof onProgress === "function") onProgress(Math.max(0, Math.min(100, Math.round(pct))));
+    };
+
+    report(8);
     // Chỉ nén Ảnh; giữ nguyên chất lượng PDF / Word / Video
     const processed = await this.compressImage(rawFile, 1280, 0.72);
     const mimeType = this.inferMimeType(processed);
+    report(26);
 
     if (!mimeType.startsWith("image/") && processed.size > this.MAX_GAS_BYTES) {
       window.App?.toast(`⚠️ File "${processed.name}" nặng ${(processed.size / (1024 * 1024)).toFixed(1)}MB (>25MB), có thể vượt giới hạn tải thẳng lên Drive!`, "error");
@@ -216,6 +222,21 @@ window.StorageDual = {
 
     let cloudinaryUrl = null;
     let driveInfo = null;
+
+    const hasCloudTarget = Boolean(
+      (window.APP_CONFIG.CLOUDINARY_CLOUD_NAME && window.APP_CONFIG.CLOUDINARY_UPLOAD_PRESET) ||
+      window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL
+    );
+
+    let tickVal = 30;
+    let ticker = null;
+    if (hasCloudTarget) {
+      report(tickVal);
+      ticker = setInterval(() => {
+        tickVal = Math.min(84, tickVal + Math.max(2, Math.round((85 - tickVal) * 0.18)));
+        report(tickVal);
+      }, 180);
+    }
 
     try {
       const [cUrl, dRes] = await Promise.allSettled([
@@ -226,7 +247,11 @@ window.StorageDual = {
       if (dRes.status === "fulfilled") driveInfo = dRes.value;
     } catch (e) {
       console.warn("Lỗi upload cloud:", e);
+    } finally {
+      if (ticker) clearInterval(ticker);
     }
+
+    report(86);
 
     let localVaultId = null;
     let thumbDataUrl = "";
@@ -241,6 +266,8 @@ window.StorageDual = {
         console.warn("LocalVault warning:", err);
       }
     }
+
+    report(98);
 
     return {
       name: processed.name,
