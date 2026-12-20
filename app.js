@@ -7,8 +7,12 @@ window.App = {
   coverVisible: true,
   openedViaAdminBtn: false,
   pendingAdminAddDeptId: null,
+  _inited: false,
 
   async init() {
+    if (this._inited) return;
+    this._inited = true;
+
     window.DataService.init();
 
     const curQ = window.APP_CONFIG.getCurrentQuarterInfo();
@@ -18,9 +22,10 @@ window.App = {
     window.ModalKPI.currentPeriodId = curQ.periodId;
     if (window.ApprovalDashboard) window.ApprovalDashboard.filterPeriodId = curQ.periodId;
 
-    await this.applyVisuals();
+    // Vẽ trang chủ NGAY LẬP TỨC từ dữ liệu máy (không chờ mạng)
+    this.applyVisuals();
     this.renderPortalQuarters();
-    await this.renderPortalDepts();
+    this.renderPortalDepts();
 
     document.getElementById("login-form").addEventListener("submit", (e) => this.handleLogin(e));
     document.getElementById("force-pw-form").addEventListener("submit", (e) => this.handleForcePassword(e));
@@ -44,6 +49,18 @@ window.App = {
     if (window.PdfGuideViewer) window.PdfGuideViewer.init();
     if (window.AdminPanel.bindForms) window.AdminPanel.bindForms();
     if (window.AdminPanel.initViewKpiDropdown) window.AdminPanel.initViewKpiDropdown();
+  },
+
+  async onCloudSynced() {
+    await this.applyVisuals();
+    if (!this.currentUser) {
+      await this.renderPortalDepts();
+    } else {
+      await this.populateTargetUserDropdown();
+      if (!document.getElementById("choice-modal")?.classList.contains("hidden")) {
+        await this.refreshChoiceScores();
+      }
+    }
   },
 
   async applyVisuals() {
@@ -84,11 +101,16 @@ window.App = {
   },
 
   async renderPortalDepts() {
-    const depts = await window.DataService.getDepartments();
-    const users = await window.DataService.getUsers();
+    const [depts, users] = await Promise.all([
+      window.DataService.getDepartments(),
+      window.DataService.getUsers()
+    ]);
+    const countMap = {};
+    users.forEach(u => { countMap[u.departmentId] = (countMap[u.departmentId] || 0) + 1; });
+
     document.getElementById("total-members-pill").innerText = `Tổng toàn trường: ${users.length} thành viên (hỗ trợ 80+ TV)`;
     document.getElementById("portal-depts-grid").innerHTML = depts.map((d, idx) => {
-      const count = users.filter(u => u.departmentId === d.id).length;
+      const count = countMap[d.id] || 0;
       const locked = Boolean(d.locked);
       const toneCls = d.highlight === "gold"
         ? "dept-gold dept-tone-0"
@@ -113,13 +135,16 @@ window.App = {
         this.selectedDeptId = null;
         document.getElementById("dept-members-drawer").classList.add("hidden");
       } else {
-        await this.renderDeptMembersDrawer(this.selectedDeptId);
+        this.renderDeptMembersDrawer(this.selectedDeptId, depts, users);
       }
     }
   },
 
   async selectPortalDept(deptId) {
-    const depts = await window.DataService.getDepartments();
+    const [depts, users] = await Promise.all([
+      window.DataService.getDepartments(),
+      window.DataService.getUsers()
+    ]);
     const dept = depts.find(d => d.id === deptId);
     if (!dept) return;
     if (dept.locked) {
@@ -131,17 +156,21 @@ window.App = {
     if (this.selectedDeptId === deptId) {
       this.selectedDeptId = null;
       document.getElementById("dept-members-drawer").classList.add("hidden");
-      await this.renderPortalDepts();
+      document.querySelectorAll("#portal-depts-grid .dept-card.dept-selected").forEach(el => el.classList.remove("dept-selected"));
       return;
     }
     this.selectedDeptId = deptId;
-    await this.renderPortalDepts();
+    const cards = document.querySelectorAll("#portal-depts-grid .dept-card");
+    depts.forEach((d, i) => {
+      if (cards[i]) cards[i].classList.toggle("dept-selected", d.id === deptId && !d.locked);
+    });
+    this.renderDeptMembersDrawer(deptId, depts, users);
   },
 
-  async renderDeptMembersDrawer(deptId) {
+  async renderDeptMembersDrawer(deptId, preDepts = null, preUsers = null) {
     const drawer = document.getElementById("dept-members-drawer");
-    const depts = await window.DataService.getDepartments();
-    const users = await window.DataService.getUsers();
+    const depts = preDepts || await window.DataService.getDepartments();
+    const users = preUsers || await window.DataService.getUsers();
     const dept = depts.find(d => d.id === deptId);
     if (!dept || dept.locked) {
       drawer.classList.add("hidden");
@@ -201,7 +230,7 @@ window.App = {
     document.getElementById("login-username").value = user.username;
     document.getElementById("login-password").value = "";
     document.getElementById("dept-login-modal").classList.remove("hidden");
-    setTimeout(() => document.getElementById("login-password").focus(), 60);
+    setTimeout(() => document.getElementById("login-password").focus(), 40);
   },
 
   async openDeptLogin(mode) {
@@ -220,7 +249,7 @@ window.App = {
     if (adminUsers[0]) this.quickFillLogin(adminUsers[0].username);
 
     document.getElementById("dept-login-modal").classList.remove("hidden");
-    setTimeout(() => document.getElementById("login-password").focus(), 60);
+    setTimeout(() => document.getElementById("login-password").focus(), 40);
   },
 
   openSupremeAdmin() {
@@ -316,7 +345,7 @@ window.App = {
     document.getElementById("prof-assignment").value = u.assignmentNote || "";
 
     document.getElementById("profile-modal").classList.remove("hidden");
-    setTimeout(() => document.getElementById("prof-birth-year").focus(), 60);
+    setTimeout(() => document.getElementById("prof-birth-year").focus(), 40);
   },
 
   async saveProfileModal(e) {
@@ -497,6 +526,7 @@ window.App = {
   },
 
   async switchKpiToCommon30() {
+    window.ModalKPI.flushAutoSave?.();
     const pid = window.ModalKPI.currentPeriodId || this.selectedPeriodId;
     this.selectedPeriodId = pid;
     window.CommonCriteria.currentPeriodId = pid;
@@ -521,7 +551,7 @@ window.App = {
   },
 
   backFromMain() {
-    this.closeModal("kpi-modal");
+    window.ModalKPI.close();
     this.refreshChoiceScores();
   },
 
@@ -533,6 +563,7 @@ window.App = {
   },
 
   logoutToPortal() {
+    window.ModalKPI.flushAutoSave?.();
     this.closeModal("choice-modal");
     this.closeModal("profile-modal");
     this.closeModal("kpi-modal");
@@ -591,13 +622,13 @@ window.App = {
       }
     }
 
-    await this.syncAllTargetDropdowns();
+    await this.syncAllTargetDropdowns(users, depts);
   },
 
-  async syncAllTargetDropdowns() {
+  async syncAllTargetDropdowns(preUsers = null, preDepts = null) {
     const role = this.currentUser.role;
-    const users = await window.DataService.getUsers();
-    const depts = await window.DataService.getDepartments();
+    const users = preUsers || await window.DataService.getUsers();
+    const depts = preDepts || await window.DataService.getDepartments();
     const deptFilterEl = document.getElementById("choice-dept-filter");
     const selectedDeptFilter = (role === "admin" && deptFilterEl) ? deptFilterEl.value : this.currentUser.departmentId;
 
@@ -627,6 +658,7 @@ window.App = {
   },
 
   async switchTargetUser(user) {
+    window.ModalKPI.flushAutoSave?.();
     this.targetUser = user;
     ["target-user-select", "choice-target-select", "common-target-select"].forEach(selId => {
       const sel = document.getElementById(selId);
@@ -719,4 +751,8 @@ window.App = {
   }
 };
 
-window.addEventListener("DOMContentLoaded", () => window.App.init());
+if (document.readyState === "loading") {
+  window.addEventListener("DOMContentLoaded", () => window.App.init());
+} else {
+  window.App.init();
+}
