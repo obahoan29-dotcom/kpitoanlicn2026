@@ -266,15 +266,7 @@ window.DataService = {
         ? (oldS.coverPhotoUrl || sRes.data.cover_photo_url || "")
         : (sRes.data.cover_photo_url || (oldS._localOnlyVisual ? oldS.coverPhotoUrl : "") || "");
 
-      db.settings = {
-        topBannerUrl: nextTop,
-        coverPhotoUrl: nextCover,
-        _localOnlyVisual: this._visualDirtyInSession ? Boolean(oldS._localOnlyVisual) : false,
-        gasDriveWebhookUrl: sRes.data.gas_drive_webhook_url || "",
-        kpiHints: sRes.data.kpi_hints || {},
-        guidePdfs: sRes.data.guide_pdfs || {}
-      };
-
+      const nextGuides = sRes.data.guide_pdfs || {};
       if (window.LocalVault) {
         if (nextTop && nextTop !== "__LOCAL_VAULT__" && nextTop.startsWith("data:")) {
           await window.LocalVault.putVisual("__visual_topBannerUrl", nextTop).catch(() => {});
@@ -282,7 +274,21 @@ window.DataService = {
         if (nextCover && nextCover !== "__LOCAL_VAULT__" && nextCover.startsWith("data:")) {
           await window.LocalVault.putVisual("__visual_coverPhotoUrl", nextCover).catch(() => {});
         }
+        for (const [gId, gMeta] of Object.entries(nextGuides)) {
+          if (gMeta?.inlineDataUrl && gMeta.inlineDataUrl !== "__LOCAL_VAULT__" && gMeta.inlineDataUrl.startsWith("data:")) {
+            await window.LocalVault.putVisual(`__guide_inline_${gId}`, gMeta.inlineDataUrl).catch(() => {});
+          }
+        }
       }
+
+      db.settings = {
+        topBannerUrl: nextTop,
+        coverPhotoUrl: nextCover,
+        _localOnlyVisual: this._visualDirtyInSession ? Boolean(oldS._localOnlyVisual) : false,
+        gasDriveWebhookUrl: sRes.data.gas_drive_webhook_url || "",
+        kpiHints: sRes.data.kpi_hints || {},
+        guidePdfs: nextGuides
+      };
 
       db.periodLocks = sRes.data.period_locks || {};
       if (db.settings.gasDriveWebhookUrl) {
@@ -406,18 +412,31 @@ window.DataService = {
   saveLocalDB(db) {
     this._memDB = db;
     let payloadToStore = db;
-    if (window.LocalVault && db?.settings && (
-      String(db.settings.topBannerUrl || "").startsWith("data:") ||
-      String(db.settings.coverPhotoUrl || "").startsWith("data:")
-    )) {
-      payloadToStore = {
-        ...db,
-        settings: {
-          ...db.settings,
-          topBannerUrl: String(db.settings.topBannerUrl || "").startsWith("data:") ? "__LOCAL_VAULT__" : db.settings.topBannerUrl,
-          coverPhotoUrl: String(db.settings.coverPhotoUrl || "").startsWith("data:") ? "__LOCAL_VAULT__" : db.settings.coverPhotoUrl
+    if (window.LocalVault && db?.settings) {
+      const slimGuidePdfs = {};
+      let hasSlimChange = false;
+      for (const [gId, gMeta] of Object.entries(db.settings.guidePdfs || {})) {
+        if (gMeta && String(gMeta.inlineDataUrl || "").startsWith("data:")) {
+          slimGuidePdfs[gId] = { ...gMeta, inlineDataUrl: "__LOCAL_VAULT__" };
+          hasSlimChange = true;
+        } else {
+          slimGuidePdfs[gId] = gMeta;
         }
-      };
+      }
+
+      const hasTop = String(db.settings.topBannerUrl || "").startsWith("data:");
+      const hasCover = String(db.settings.coverPhotoUrl || "").startsWith("data:");
+      if (hasTop || hasCover || hasSlimChange) {
+        payloadToStore = {
+          ...db,
+          settings: {
+            ...db.settings,
+            topBannerUrl: hasTop ? "__LOCAL_VAULT__" : db.settings.topBannerUrl,
+            coverPhotoUrl: hasCover ? "__LOCAL_VAULT__" : db.settings.coverPhotoUrl,
+            guidePdfs: hasSlimChange ? slimGuidePdfs : db.settings.guidePdfs
+          }
+        };
+      }
     }
     try {
       localStorage.setItem("YKB_KPI_DB_V3", JSON.stringify(payloadToStore));
@@ -467,7 +486,7 @@ window.DataService = {
     db.users.push(userObj);
     this.saveLocalDB(db);
     if (this.cloudReady && this.supabase) {
-      this._syncCloudBackground(this.supabase.from("kpi_users").upsert(this.userToRow(userObj)));
+      await this.supabase.from("kpi_users").upsert(this.userToRow(userObj));
     }
     return userObj;
   },
@@ -482,12 +501,12 @@ window.DataService = {
 
     if (this.cloudReady && this.supabase) {
       if (newUsers.length) {
-        this._syncCloudBackground(this.supabase.from("kpi_users").upsert(newUsers.map(u => this.userToRow(u))));
+        await this.supabase.from("kpi_users").upsert(newUsers.map(u => this.userToRow(u)));
       }
       const taskRows = Object.entries(newTasksMap).map(([user_id, tasks]) => ({
         user_id, tasks, updated_at: new Date().toISOString()
       }));
-      if (taskRows.length) this._syncCloudBackground(this.supabase.from("kpi_user_tasks").upsert(taskRows));
+      if (taskRows.length) await this.supabase.from("kpi_user_tasks").upsert(taskRows);
     }
   },
 
@@ -495,12 +514,22 @@ window.DataService = {
     const db = this.getLocalDB();
     const idx = (db.users || []).findIndex(u => u.id === userId);
     if (idx < 0) return null;
-    db.users[idx] = { ...db.users[idx], ...patch };
+    const updated = { ...db.users[idx], ...patch };
+    db.users[idx] = updated;
     this.saveLocalDB(db);
-    if (this.cloudReady && this.supabase) {
-      this._syncCloudBackground(this.supabase.from("kpi_users").upsert(this.userToRow(db.users[idx])));
+
+    if (window.App?.currentUser?.id === userId) {
+      window.App.currentUser = { ...updated };
     }
-    return db.users[idx];
+    if (window.App?.targetUser?.id === userId) {
+      window.App.targetUser = { ...updated };
+    }
+
+    if (this.cloudReady && this.supabase) {
+      const { error } = await this.supabase.from("kpi_users").upsert(this.userToRow(updated));
+      if (error) console.warn("Sync user update error:", error);
+    }
+    return updated;
   },
 
   async deleteUser(userId) {
@@ -513,7 +542,7 @@ window.DataService = {
     this.saveLocalDB(db);
 
     if (this.cloudReady && this.supabase) {
-      this._syncCloudBackground(this.supabase.from("kpi_users").delete().eq("id", userId));
+      await this.supabase.from("kpi_users").delete().eq("id", userId);
     }
   },
 
@@ -587,8 +616,13 @@ window.DataService = {
     db.settings = db.settings || {};
     db.settings.guidePdfs = db.settings.guidePdfs || {};
     db.settings.guidePdfs[guideId] = { ...(db.settings.guidePdfs[guideId] || {}), ...meta };
+
+    if (window.LocalVault && meta?.inlineDataUrl && meta.inlineDataUrl.startsWith("data:")) {
+      await window.LocalVault.putVisual(`__guide_inline_${guideId}`, meta.inlineDataUrl).catch(() => {});
+    }
+
     this.saveLocalDB(db);
-    this._syncSettingsRow();
+    return await this._syncSettingsRow(true);
   },
 
   async saveGasDriveWebhookUrl(url) {
@@ -598,7 +632,7 @@ window.DataService = {
     db.settings.gasDriveWebhookUrl = clean;
     this.saveLocalDB(db);
     window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL = clean;
-    this._syncSettingsRow();
+    return await this._syncSettingsRow(true);
   },
 
   async resetUserPasswordToDefault(userId) {
@@ -633,7 +667,7 @@ window.DataService = {
   },
 
   async changePassword(userId, newPassword) {
-    await this.updateUser(userId, { passwordHash: newPassword, mustChangePassword: false });
+    return await this.updateUser(userId, { passwordHash: newPassword, mustChangePassword: false });
   },
 
   async getUsers() {
@@ -657,6 +691,12 @@ window.DataService = {
       if (s.coverPhotoUrl === "__LOCAL_VAULT__") {
         const rec = await window.LocalVault.getFile("__visual_coverPhotoUrl");
         s.coverPhotoUrl = rec?.dataUrl || "";
+      }
+      for (const [gId, gMeta] of Object.entries(s.guidePdfs || {})) {
+        if (gMeta && gMeta.inlineDataUrl === "__LOCAL_VAULT__") {
+          const rec = await window.LocalVault.getFile(`__guide_inline_${gId}`);
+          gMeta.inlineDataUrl = rec?.dataUrl || "";
+        }
       }
     }
     return s;
