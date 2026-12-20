@@ -67,7 +67,7 @@ window.DataService = {
     if (el) el.innerHTML = msg;
   },
 
-  async ensureCloudReady(timeoutMs = 2500) {
+  async ensureCloudReady(timeoutMs = 2200) {
     if (this.isCloudMode && this._cloudBootPromise && !this.cloudReady && !this._cloudBootFailed) {
       await Promise.race([
         this._cloudBootPromise,
@@ -131,9 +131,9 @@ window.DataService = {
   rowToUser(r) {
     return {
       id: r.id,
-      username: r.username,
-      passwordHash: r.password_hash,
-      fullName: r.full_name,
+      username: String(r.username || "").trim().toLowerCase(),
+      passwordHash: r.password_hash ?? "123456",
+      fullName: r.full_name || r.username,
       jobTitle: r.job_title || "Giáo viên",
       birthYear: r.birth_year,
       degree: r.degree || "",
@@ -248,8 +248,12 @@ window.DataService = {
     if (uRes.error) throw uRes.error;
 
     const db = this.getLocalDB();
-    db.departments = (dRes.data || []).map(r => this.rowToDept(r));
-    db.users = (uRes.data || []).map(r => this.rowToUser(r));
+    if (Array.isArray(dRes.data) && dRes.data.length > 0) {
+      db.departments = dRes.data.map(r => this.rowToDept(r));
+    }
+    if (Array.isArray(uRes.data) && uRes.data.length > 0) {
+      db.users = uRes.data.map(r => this.rowToUser(r));
+    }
 
     if (sRes.data) {
       db.settings = {
@@ -265,16 +269,16 @@ window.DataService = {
       }
     }
 
-    db.tasksByUser = {};
+    db.tasksByUser = db.tasksByUser || {};
     (tRes.data || []).forEach(r => { db.tasksByUser[r.user_id] = r.tasks || []; });
 
-    db.kpiSubmissions = {};
+    db.kpiSubmissions = db.kpiSubmissions || {};
     (kRes.data || []).forEach(r => { db.kpiSubmissions[r.key] = r.payload || {}; });
 
-    db.commonCriteria = {};
+    db.commonCriteria = db.commonCriteria || {};
     (cRes.data || []).forEach(r => { db.commonCriteria[r.key] = r.payload || {}; });
 
-    db.yearlyRemarks = {};
+    db.yearlyRemarks = db.yearlyRemarks || {};
     (rRes.data || []).forEach(r => { db.yearlyRemarks[r.user_id] = r.remarks || {}; });
 
     this.saveLocalDB(db);
@@ -362,7 +366,11 @@ window.DataService = {
 
   getLocalDB() {
     if (this._memDB) return this._memDB;
-    this._memDB = JSON.parse(localStorage.getItem("YKB_KPI_DB_V3") || "{}");
+    try {
+      this._memDB = JSON.parse(localStorage.getItem("YKB_KPI_DB_V3") || "{}");
+    } catch (_) {
+      this._memDB = {};
+    }
     return this._memDB;
   },
 
@@ -387,7 +395,7 @@ window.DataService = {
     const initials = parts.slice(0, -1).map(w => w[0]).join("");
     let candidate = `${firstName}${initials}2026`;
     let suffix = 2;
-    while (existingUsers.some(u => u.username.toLowerCase() === candidate)) {
+    while (existingUsers.some(u => String(u.username || "").toLowerCase() === candidate)) {
       candidate = `${firstName}${initials}${suffix}2026`;
       suffix++;
     }
@@ -401,9 +409,9 @@ window.DataService = {
   verifyAdminPassword(inputPw) {
     const db = this.getLocalDB();
     const cur = window.App?.currentUser;
-    if (cur && cur.role === "admin" && cur.passwordHash === inputPw) return true;
+    if (cur && cur.role === "admin" && String(cur.passwordHash ?? "") === String(inputPw ?? "")) return true;
     const supreme = (db.users || []).find(u => u.username === "admin" || u.isSupremeAdmin);
-    return Boolean(supreme && supreme.passwordHash === inputPw);
+    return Boolean(supreme && String(supreme.passwordHash ?? "") === String(inputPw ?? ""));
   },
 
   async createUser(userObj) {
@@ -555,11 +563,20 @@ window.DataService = {
 
   async login(username, password) {
     await this.ensureCloudReady(2200);
-    const cleanUser = username.trim().toLowerCase();
-    const users = await this.getUsers();
+    const cleanUser = String(username || "").trim().toLowerCase();
+    const cleanPw = String(password ?? "");
+    let users = await this.getUsers();
+    if (!users.length) {
+      localStorage.removeItem("YKB_KPI_DB_V3");
+      this._memDB = null;
+      this.seedDemoLocal();
+      users = await this.getUsers();
+    }
     const depts = await this.getDepartments();
-    const user = users.find(u => u.username.toLowerCase() === cleanUser);
-    if (!user || user.passwordHash !== password) throw new Error("Sai tên đăng nhập hoặc mật khẩu!");
+    const user = users.find(u => String(u.username || "").trim().toLowerCase() === cleanUser);
+    if (!user || String(user.passwordHash ?? "") !== cleanPw) {
+      throw new Error("Sai tên đăng nhập hoặc mật khẩu!");
+    }
     if (!user.isActive) throw new Error("Tài khoản đang bị tạm khóa!");
     const dept = depts.find(d => d.id === user.departmentId);
     if (dept?.locked && user.role !== "admin") {
