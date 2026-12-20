@@ -27,6 +27,39 @@ window.StorageDual = {
     });
   },
 
+  async compressImageToDataUrl(file, maxWidth = 1400, quality = 0.78, maxBytes = 220000) {
+    const rawDataUrl = await this.fileToBase64(file);
+    return new Promise((resolve) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const w0 = img.naturalWidth || img.width || maxWidth;
+          const h0 = img.naturalHeight || img.height || Math.round(maxWidth * 0.4);
+          const scale = Math.min(1, maxWidth / w0);
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(w0 * scale));
+          canvas.height = Math.max(1, Math.round(h0 * scale));
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+          let q = quality;
+          let out = canvas.toDataURL("image/jpeg", q);
+          while (out.length > maxBytes * 1.37 && q > 0.42) {
+            q = Math.max(0.4, q - 0.12);
+            out = canvas.toDataURL("image/jpeg", q);
+          }
+          resolve(out || rawDataUrl);
+        } catch (_) {
+          resolve(rawDataUrl);
+        }
+      };
+      img.onerror = () => resolve(rawDataUrl);
+      img.src = rawDataUrl;
+    });
+  },
+
   fileToBase64(file) {
     return new Promise((resolve, reject) => {
       const r = new FileReader();
