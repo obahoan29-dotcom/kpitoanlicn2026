@@ -76,7 +76,11 @@ window.PortalNews = {
   },
 
   makeDefaultCoverSvg(title, c1 = "#1e3a8a", c2 = "#2563eb", isCircle = false) {
-    const safeTitle = String(title || "TIN TỨC YKB").slice(0, 36);
+    const safeTitle = String(title || "TIN TỨC YKB")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .slice(0, 36);
     const svg = isCircle
       ? `<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
           <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${c1}"/><stop offset="100%" stop-color="${c2}"/></linearGradient></defs>
@@ -248,28 +252,44 @@ window.PortalNews = {
   },
 
   async ensureDefaultData() {
-    if (this.data) return this.data;
-    const saved = await window.DataService?.getPortalNews?.();
-    if (saved && Array.isArray(saved.blocks) && saved.blocks.length) {
-      this.data = saved;
-    } else {
+    if (this.data && Array.isArray(this.data.blocks) && this.data.blocks.length) return this.data;
+    try {
+      const saved = await window.DataService?.getPortalNews?.();
+      if (saved && Array.isArray(saved.blocks) && saved.blocks.length) {
+        this.data = saved;
+      } else {
+        this.data = this.buildSeedData();
+      }
+    } catch (_) {
       this.data = this.buildSeedData();
     }
     return this.data;
   },
 
   async refreshFromStorage() {
-    const saved = await window.DataService?.getPortalNews?.();
-    if (saved && Array.isArray(saved.blocks) && saved.blocks.length) {
-      this.data = saved;
-    } else if (!this.data) {
-      this.data = this.buildSeedData();
+    try {
+      const saved = await window.DataService?.getPortalNews?.();
+      if (saved && Array.isArray(saved.blocks) && saved.blocks.length) {
+        this.data = saved;
+      } else if (!this.data || !Array.isArray(this.data.blocks) || !this.data.blocks.length) {
+        this.data = this.buildSeedData();
+      }
+    } catch (_) {
+      if (!this.data) this.data = this.buildSeedData();
     }
   },
 
   async persistData(showToastMsg = false) {
     if (!this.data) return;
-    await window.DataService.savePortalNews(this.data, showToastMsg);
+    if (window.DataService?.savePortalNews) {
+      await window.DataService.savePortalNews(this.data, showToastMsg);
+    } else {
+      const db = window.DataService?.getLocalDB?.();
+      if (db) {
+        db.portalNews = this.data;
+        window.DataService.saveLocalDB(db);
+      }
+    }
   },
 
   toggleAdminPreview() {
@@ -298,99 +318,144 @@ window.PortalNews = {
   async render() {
     const container = document.getElementById("portal-news-section");
     if (!container) return;
-    await this.refreshFromStorage();
 
-    const isAdm = this.isAdmin();
-    const editing = this.isEditingMode();
-    const blocks = this.data?.blocks || [];
+    try {
+      await this.refreshFromStorage();
 
-    const adminBarHtml = isAdm
-      ? `<div class="dn-admin-bar">
-           <div class="dn-admin-bar-left">
-             <span class="dn-admin-pill ${editing ? "is-on" : ""}">
-               ${editing ? "✏️ Đang bật Chế độ Biên tập Báo Dân Trí" : "👁️ Đang xem thử chế độ Giáo viên"}
-             </span>
-             <span class="muted" style="font-size:0.83rem">
-               ${editing ? "Admin có thể tạo/sửa bài, chọn cỡ ảnh đẩy GAS, đính kèm PDF/Word & đổi kiểu từng khung." : "Giáo viên & khách chỉ xem bài, không thấy nút chỉnh sửa."}
-             </span>
-           </div>
-           <div class="btn-group">
-             <button type="button" class="btn btn-xs ${editing ? "btn-glass-cyan" : "btn-glass-amber"}" onclick="PortalNews.toggleAdminPreview()">
-               ${editing ? "👁️ Xem như Giáo viên" : "✏️ Bật Biên tập"}
-             </button>
-             ${editing ? `
-               <button type="button" class="btn btn-glass-emerald btn-xs" onclick="PortalNews.openEditor(null, null)">➕ Thêm khung bài</button>
-               <button type="button" class="btn btn-glass-blue btn-xs" onclick="PortalNews.addNewBlock()">📰 Thêm cụm Báo mới</button>
-               <button type="button" class="btn btn-glass-rose btn-xs" onclick="PortalNews.resetSeedLayout()">🔄 Mẫu Dân Trí gốc</button>
-             ` : ""}
-             <button type="button" class="btn btn-glass-dark btn-xs" onclick="App.openSubModal('admin-modal')">👑 Mở Quản trị Tối cao</button>
-           </div>
-         </div>`
-      : "";
+      const isAdm = this.isAdmin();
+      const editing = this.isEditingMode();
+      const blocks = this.data?.blocks || [];
 
-    const blocksHtml = blocks.map((blk, bIdx) => {
-      const arts = blk.articles || [];
-      const fullTop = arts.filter(a => a.column === "full" || a.layoutType === "full_banner");
-      const regularArts = arts.filter(a => a.column !== "full" && a.layoutType !== "full_banner");
-
-      let bodyHtml = "";
-      if (blk.blockMode === "grid_3") {
-        bodyHtml = `<div class="dn-grid-equal-3">${regularArts.map((a, idx) => this.renderArticleCard(blk.id, a, editing, idx, regularArts.length)).join("")}</div>`;
-      } else if (blk.blockMode === "list_1col") {
-        bodyHtml = `<div class="dn-list-1col">${regularArts.map((a, idx) => this.renderArticleCard(blk.id, a, editing, idx, regularArts.length)).join("")}</div>`;
-      } else {
-        const leftArts = regularArts.filter(a => a.column === "left");
-        const centerArts = regularArts.filter(a => a.column === "center");
-        const rightArts = regularArts.filter(a => a.column === "right" || (!["left", "center", "full"].includes(a.column)));
-
-        bodyHtml = `
-          <div class="dn-dantri-3col">
-            <div class="dn-col dn-col-left">
-              ${leftArts.map((a, i) => this.renderArticleCard(blk.id, a, editing, i, leftArts.length)).join("") || (editing ? `<div class="dn-empty-col">Cột Trái chưa có bài.<br/><button class="btn btn-outline btn-xs" onclick="PortalNews.openEditor('${blk.id}', null, 'left')">➕ Thêm vào Cột Trái</button></div>` : "")}
-            </div>
-            <div class="dn-col dn-col-center">
-              ${centerArts.map((a, i) => this.renderArticleCard(blk.id, a, editing, i, centerArts.length)).join("") || (editing ? `<div class="dn-empty-col">Cột Giữa chưa có bài tiêu điểm.<br/><button class="btn btn-outline btn-xs" onclick="PortalNews.openEditor('${blk.id}', null, 'center')">➕ Thêm vào Cột Giữa</button></div>` : "")}
-            </div>
-            <div class="dn-col dn-col-right">
-              ${rightArts.map((a, i) => this.renderArticleCard(blk.id, a, editing, i, rightArts.length)).join("") || (editing ? `<div class="dn-empty-col">Cột Phải chưa có bài.<br/><button class="btn btn-outline btn-xs" onclick="PortalNews.openEditor('${blk.id}', null, 'right')">➕ Thêm vào Cột Phải</button></div>` : "")}
-            </div>
-          </div>`;
-      }
-
-      const fullHtml = fullTop.length
-        ? `<div class="dn-full-stack">${fullTop.map((a, i) => this.renderArticleCard(blk.id, a, editing, i, fullTop.length)).join("")}</div>`
-        : "";
-
-      const blockHeaderCtrl = editing
-        ? `<div class="dn-block-ctrl">
-             <input type="text" class="dn-block-title-inp" value="${this.esc(blk.title)}" onchange="PortalNews.renameBlock('${blk.id}', this.value)" />
+      const adminBarHtml = isAdm
+        ? `<div class="dn-admin-bar">
+             <div class="dn-admin-bar-left">
+               <span class="dn-admin-pill ${editing ? "is-on" : ""}">
+                 ${editing ? "✏️ Đang bật Chế độ Biên tập Báo Dân Trí" : "👁️ Đang xem thử chế độ Giáo viên"}
+               </span>
+               <span class="muted" style="font-size:0.83rem">
+                 ${editing ? "Bấm nút 🖼️ Đưa ảnh / ✏️ Sửa trên bất kỳ khung nào bên dưới để upload ảnh đại diện, bài viết & PDF/Word." : "Giáo viên & khách chỉ xem bài, không thấy nút chỉnh sửa."}
+               </span>
+             </div>
              <div class="btn-group">
-               <select class="select-compact select-xs" onchange="PortalNews.changeBlockMode('${blk.id}', this.value)">
-                 <option value="dantri_3col" ${blk.blockMode === "dantri_3col" ? "selected" : ""}>Bố cục Báo Dân Trí 3 cột</option>
-                 <option value="grid_3" ${blk.blockMode === "grid_3" ? "selected" : ""}>Lưới 3 cột đều nhau</option>
-                 <option value="list_1col" ${blk.blockMode === "list_1col" ? "selected" : ""}>Danh sách báo 1 cột</option>
-               </select>
-               <button type="button" class="btn btn-glass-emerald btn-xs" onclick="PortalNews.openEditor('${blk.id}', null)">➕ Thêm bài cụm này</button>
-               ${blocks.length > 1 ? `<button type="button" class="btn btn-danger btn-xs" onclick="PortalNews.deleteBlock('${blk.id}')">🗑️ Xóa cụm</button>` : ""}
+               <button type="button" class="btn btn-xs ${editing ? "btn-glass-cyan" : "btn-glass-amber"}" onclick="PortalNews.toggleAdminPreview()">
+                 ${editing ? "👁️ Xem như Giáo viên" : "✏️ Bật Biên tập"}
+               </button>
+               ${editing ? `
+                 <button type="button" class="btn btn-glass-emerald btn-xs" onclick="PortalNews.openEditor(null, null)">➕ Thêm khung bài &amp; Ảnh</button>
+                 <button type="button" class="btn btn-glass-blue btn-xs" onclick="PortalNews.addNewBlock()">📰 Thêm cụm Báo mới</button>
+                 <button type="button" class="btn btn-glass-rose btn-xs" onclick="PortalNews.resetSeedLayout()">🔄 Mẫu Dân Trí gốc</button>
+               ` : ""}
+               <button type="button" class="btn btn-glass-dark btn-xs" onclick="App.openSubModal('admin-modal')">👑 Mở Quản trị Tối cao</button>
              </div>
            </div>`
-        : `<div class="dn-section-heading">
-             <span>📰 ${this.esc(blk.title)}</span>
-             <span class="dn-heading-sub">Cập nhật &amp; Văn bản nhà trường</span>
-           </div>`;
+        : "";
 
-      return `
-        <div class="dn-block" data-block-id="${this.esc(blk.id)}" style="${bIdx > 0 ? "margin-top:18px;padding-top:16px;border-top:2px solid var(--border)" : ""}">
-          ${blockHeaderCtrl}
-          ${bodyHtml}
-          ${fullHtml}
-        </div>`;
-    }).join("");
+      const blocksHtml = blocks.map((blk, bIdx) => {
+        const arts = blk.articles || [];
+        const fullTop = arts.filter(a => a.column === "full" || a.layoutType === "full_banner");
+        const regularArts = arts.filter(a => a.column !== "full" && a.layoutType !== "full_banner");
 
-    container.innerHTML = `
-      ${adminBarHtml}
-      ${blocksHtml || `<div class="text-center muted" style="padding:20px">Chưa có bản tin nào.</div>`}
-    `;
+        let bodyHtml = "";
+        if (blk.blockMode === "grid_3") {
+          bodyHtml = `<div class="dn-grid-equal-3">${regularArts.map((a, idx) => this.renderArticleCard(blk.id, a, editing, idx, regularArts.length)).join("")}</div>`;
+        } else if (blk.blockMode === "list_1col") {
+          bodyHtml = `<div class="dn-list-1col">${regularArts.map((a, idx) => this.renderArticleCard(blk.id, a, editing, idx, regularArts.length)).join("")}</div>`;
+        } else {
+          const leftArts = regularArts.filter(a => a.column === "left");
+          const centerArts = regularArts.filter(a => a.column === "center");
+          const rightArts = regularArts.filter(a => a.column === "right" || (!["left", "center", "full"].includes(a.column)));
+
+          bodyHtml = `
+            <div class="dn-dantri-3col">
+              <div class="dn-col dn-col-left">
+                ${leftArts.map((a, i) => this.renderArticleCard(blk.id, a, editing, i, leftArts.length)).join("") || (editing ? `<div class="dn-empty-col">Cột Trái chưa có bài.<br/><button class="btn btn-outline btn-xs" onclick="PortalNews.openEditor('${blk.id}', null, 'left')">➕ Thêm vào Cột Trái</button></div>` : "")}
+              </div>
+              <div class="dn-col dn-col-center">
+                ${centerArts.map((a, i) => this.renderArticleCard(blk.id, a, editing, i, centerArts.length)).join("") || (editing ? `<div class="dn-empty-col">Cột Giữa chưa có bài tiêu điểm.<br/><button class="btn btn-outline btn-xs" onclick="PortalNews.openEditor('${blk.id}', null, 'center')">➕ Thêm vào Cột Giữa</button></div>` : "")}
+              </div>
+              <div class="dn-col dn-col-right">
+                ${rightArts.map((a, i) => this.renderArticleCard(blk.id, a, editing, i, rightArts.length)).join("") || (editing ? `<div class="dn-empty-col">Cột Phải chưa có bài.<br/><button class="btn btn-outline btn-xs" onclick="PortalNews.openEditor('${blk.id}', null, 'right')">➕ Thêm vào Cột Phải</button></div>` : "")}
+              </div>
+            </div>`;
+        }
+
+        const fullHtml = fullTop.length
+          ? `<div class="dn-full-stack">${fullTop.map((a, i) => this.renderArticleCard(blk.id, a, editing, i, fullTop.length)).join("")}</div>`
+          : "";
+
+        const blockHeaderCtrl = editing
+          ? `<div class="dn-block-ctrl">
+               <input type="text" class="dn-block-title-inp" value="${this.esc(blk.title)}" onchange="PortalNews.renameBlock('${blk.id}', this.value)" />
+               <div class="btn-group">
+                 <select class="select-compact select-xs" onchange="PortalNews.changeBlockMode('${blk.id}', this.value)">
+                   <option value="dantri_3col" ${blk.blockMode === "dantri_3col" ? "selected" : ""}>Bố cục Báo Dân Trí 3 cột</option>
+                   <option value="grid_3" ${blk.blockMode === "grid_3" ? "selected" : ""}>Lưới 3 cột đều nhau</option>
+                   <option value="list_1col" ${blk.blockMode === "list_1col" ? "selected" : ""}>Danh sách báo 1 cột</option>
+                 </select>
+                 <button type="button" class="btn btn-glass-emerald btn-xs" onclick="PortalNews.openEditor('${blk.id}', null)">➕ Thêm bài cụm này</button>
+                 ${blocks.length > 1 ? `<button type="button" class="btn btn-danger btn-xs" onclick="PortalNews.deleteBlock('${blk.id}')">🗑️ Xóa cụm</button>` : ""}
+               </div>
+             </div>`
+          : `<div class="dn-section-heading">
+               <span>📰 ${this.esc(blk.title)}</span>
+               <span class="dn-heading-sub">Cập nhật &amp; Văn bản nhà trường</span>
+             </div>`;
+
+        return `
+          <div class="dn-block" data-block-id="${this.esc(blk.id)}" style="${bIdx > 0 ? "margin-top:18px;padding-top:16px;border-top:2px solid var(--border)" : ""}">
+            ${blockHeaderCtrl}
+            ${bodyHtml}
+            ${fullHtml}
+          </div>`;
+      }).join("");
+
+      container.innerHTML = `
+        ${adminBarHtml}
+        ${blocksHtml || `<div class="text-center muted" style="padding:20px">Chưa có bản tin nào.</div>`}
+      `;
+    } catch (err) {
+      console.error("PortalNews render error:", err);
+      container.innerHTML = `<div class="error-box">⚠️ Lỗi hiển thị khu vực Báo Dân Trí: ${this.esc(err.message || err)}</div>`;
+    }
+  },
+
+  async renderAdminMiniManagerHtml() {
+    await this.ensureDefaultData();
+    const blocks = this.data?.blocks || [];
+    let rows = "";
+    blocks.forEach((blk) => {
+      (blk.articles || []).forEach((art, idx) => {
+        const meta = this.LAYOUT_META[art.layoutType] || this.LAYOUT_META.card_top;
+        rows += `
+          <tr>
+            <td class="text-center">${idx + 1}</td>
+            <td><b>${this.esc(art.title)}</b><div class="muted" style="font-size:0.75rem">${this.esc(meta.label.split("(")[0].trim())} • Gợi ý ảnh: ${this.esc(meta.hintPx)}</div></td>
+            <td class="text-center">
+              <div class="btn-group" style="justify-content:center">
+                <button type="button" class="btn btn-glass-blue btn-xs" onclick="PortalNews.openEditor('${blk.id}','${art.id}')">🖼️ Đưa ảnh / ✏️ Sửa</button>
+                <button type="button" class="btn btn-danger btn-xs" onclick="PortalNews.deleteArticle('${blk.id}','${art.id}')">🗑️</button>
+              </div>
+            </td>
+          </tr>`;
+      });
+    });
+
+    return `
+      <div class="admin-card" style="margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <h3 style="margin:0">📰 Bố cục Báo Dân Trí Trang chủ (Đưa ảnh, Bài viết, PDF/Word)</h3>
+          <div class="btn-group">
+            <button type="button" class="btn btn-glass-emerald btn-xs" onclick="PortalNews.openEditor(null, null)">➕ Thêm khung bài &amp; Upload ảnh</button>
+            <button type="button" class="btn btn-glass-violet btn-xs" onclick="App.openHomepageNewsEditor()">✏️ Xem &amp; Sửa trực tiếp trên Trang chủ</button>
+          </div>
+        </div>
+        <div class="table-scroll" style="max-height:220px">
+          <table class="kpi-table" style="font-size:0.84rem">
+            <thead><tr><th style="width:40px">TT</th><th>Tiêu đề khung bài &amp; Gợi ý pixel ảnh</th><th style="width:190px">Thao tác</th></tr></thead>
+            <tbody>${rows || `<tr><td colspan="3" class="text-center muted">Chưa có bài viết.</td></tr>`}</tbody>
+          </table>
+        </div>
+      </div>`;
   },
 
   getActionChip(art) {
@@ -425,7 +490,7 @@ window.PortalNews = {
              ).join("")}
            </select>
            <div class="btn-group" style="gap:3px">
-             <button type="button" class="dn-mini-btn is-edit" title="Sửa nội dung, ảnh đại diện & đính kèm" onclick="PortalNews.openEditor('${blockId}','${art.id}')">✏️ Sửa</button>
+             <button type="button" class="dn-mini-btn is-edit" title="Đưa ảnh đại diện, sửa bài viết & đính kèm PDF/Word" onclick="PortalNews.openEditor('${blockId}','${art.id}')">🖼️ Ảnh / Sửa</button>
              <button type="button" class="dn-mini-btn" title="Đưa lên" ${idx === 0 ? "disabled" : ""} onclick="PortalNews.moveArticle('${blockId}','${art.id}', -1)">⬆️</button>
              <button type="button" class="dn-mini-btn" title="Đưa xuống" ${idx >= totalInCol - 1 ? "disabled" : ""} onclick="PortalNews.moveArticle('${blockId}','${art.id}', 1)">⬇️</button>
              <button type="button" class="dn-mini-btn is-del" title="Xóa khung này" onclick="PortalNews.deleteArticle('${blockId}','${art.id}')">🗑️</button>
@@ -545,9 +610,6 @@ window.PortalNews = {
     return { blk, art };
   },
 
-  /* =========================================================
-     MỞ BÀI VIẾT (BÀI BÁO / MỞ THẲNG PDF / MỞ THẲNG WORD / LINK)
-  ========================================================= */
   async openArticle(blockId, articleId) {
     const { art } = this.findBlockAndArticle(blockId, articleId);
     if (!art) return;
@@ -790,9 +852,6 @@ window.PortalNews = {
     if (body) body.innerHTML = "";
   },
 
-  /* =========================================================
-     QUẢN LÝ CỤM BÁO & KHUNG BÀI VIẾT (CHẾ ĐỘ ADMIN)
-  ========================================================= */
   async quickChangeLayout(blockId, articleId, newLayout) {
     if (!this.isAdmin()) return;
     const { art } = this.findBlockAndArticle(blockId, articleId);
@@ -802,6 +861,9 @@ window.PortalNews = {
     else if (art.column === "full") art.column = "center";
     await this.persistData(false);
     await this.render();
+    if (!document.getElementById("admin-modal")?.classList.contains("hidden")) {
+      window.AdminPanel?.render?.();
+    }
     window.App?.toast(`Đã đổi kiểu bố trí khung sang "${this.LAYOUT_META[newLayout]?.label.split("(")[0].trim()}"`, "success");
   },
 
@@ -842,6 +904,9 @@ window.PortalNews = {
     blk.articles = blk.articles.filter(a => a.id !== articleId);
     await this.persistData(false);
     await this.render();
+    if (!document.getElementById("admin-modal")?.classList.contains("hidden")) {
+      window.AdminPanel?.render?.();
+    }
     window.App?.toast("🗑️ Đã xóa khung bài viết!", "success");
   },
 
@@ -859,7 +924,7 @@ window.PortalNews = {
           column: "left",
           layoutType: "card_top",
           category: "TIN MỚI",
-          title: "Bài viết mẫu mới — Bấm ✏️ Sửa để nhập nội dung & ảnh",
+          title: "Bài viết mẫu mới — Bấm 🖼️ Ảnh / Sửa để nhập nội dung & ảnh",
           summary: "Admin có thể thay ảnh đại diện, nội dung và file PDF/Word đính kèm.",
           content: "Nội dung chi tiết bài viết...",
           author: window.App.currentUser?.fullName || "Admin",
@@ -912,14 +977,15 @@ window.PortalNews = {
     this.data = this.buildSeedData();
     await this.persistData(false);
     await this.render();
+    if (!document.getElementById("admin-modal")?.classList.contains("hidden")) {
+      window.AdminPanel?.render?.();
+    }
     window.App?.toast("🔄 Đã khôi phục bố cục mẫu Báo Dân Trí 7 khung!", "success");
   },
 
-  /* =========================================================
-     MODAL SOẠN THẢO BÀI VIẾT + CHỌN CỠ ẢNH + UPLOAD GAS
-  ========================================================= */
-  openEditor(blockId = null, articleId = null, defaultCol = "center") {
+  async openEditor(blockId = null, articleId = null, defaultCol = "center") {
     if (!this.isAdmin()) return;
+    await this.ensureDefaultData();
     const blocks = this.data?.blocks || [];
     const targetBlk = (blockId && blocks.find(b => b.id === blockId)) || blocks[0];
     if (!targetBlk) return;
@@ -1167,6 +1233,9 @@ window.PortalNews = {
     await this.persistData(true);
     this.closeEditor();
     await this.render();
+    if (!document.getElementById("admin-modal")?.classList.contains("hidden")) {
+      window.AdminPanel?.render?.();
+    }
   },
 
   esc(str) {
@@ -1177,3 +1246,19 @@ window.PortalNews = {
       .replace(/"/g, "&quot;");
   }
 };
+
+// Tự khởi tạo an toàn ngay khi file tải xong (dù app.js cũ chưa kịp gọi)
+(function bootstrapPortalNewsSelf() {
+  const tryBoot = () => {
+    const sec = document.getElementById("portal-news-section");
+    if (sec && !sec.innerHTML.trim()) {
+      window.PortalNews?.init?.();
+      window.PortalNews?.render?.();
+    }
+  };
+  if (document.readyState === "loading") {
+    window.addEventListener("DOMContentLoaded", () => setTimeout(tryBoot, 120));
+  } else {
+    setTimeout(tryBoot, 120);
+  }
+})();
