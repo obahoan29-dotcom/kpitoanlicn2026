@@ -1,12 +1,65 @@
 window.YearlySummary = {
+  _autoSaveTimer: null,
+  _dirty: false,
+  _unloadBound: false,
+
+  setAutoSaveLabel(txt) {
+    const el = document.getElementById("yr-autosave-status");
+    if (el) el.innerText = txt;
+  },
+
+  scheduleAutoSave() {
+    this._dirty = true;
+    this.setAutoSaveLabel("⏳ Đang lưu...");
+    if (this._autoSaveTimer) clearTimeout(this._autoSaveTimer);
+    this._autoSaveTimer = setTimeout(() => {
+      this._autoSaveTimer = null;
+      this.persistRemarks(false);
+    }, 450);
+  },
+
+  async flushAutoSave() {
+    if (this._autoSaveTimer) {
+      clearTimeout(this._autoSaveTimer);
+      this._autoSaveTimer = null;
+    }
+    if (this._dirty) {
+      await this.persistRemarks(false);
+    }
+  },
+
+  async persistRemarks(showToast = false) {
+    const user = window.App?.targetUser;
+    if (!user) return;
+    const dp = document.getElementById("rem-dept-pros");
+    if (!dp) return;
+    await window.DataService.saveYearlyRemarks(user.id, {
+      deptPros: dp.value,
+      deptCons: document.getElementById("rem-dept-cons")?.value || "",
+      prinPros: document.getElementById("rem-prin-pros")?.value || "",
+      prinCons: document.getElementById("rem-prin-cons")?.value || ""
+    });
+    this._dirty = false;
+    this.setAutoSaveLabel("✅ Đã tự động lưu");
+    if (showToast) {
+      window.App.toast("✅ Đã lưu", "success");
+    }
+  },
+
   async render() {
     const user = window.App.targetUser;
     if (!user) return;
+    if (!this._unloadBound) {
+      this._unloadBound = true;
+      window.addEventListener("beforeunload", () => this.flushAutoSave());
+    }
+
+    this._dirty = false;
+    this.setAutoSaveLabel("☁️ Tự động lưu");
     const container = document.getElementById("yearly-summary-container");
     const tasks = await window.DataService.getUserTasks(user.id);
     const periodMap = {};
 
-    // ĐỒNG NHẤT 4 QUÝ: Q1 (×3), Q2 (×3), Q3 (×3), Q4 (×1)
     const trackIds = [
       "Q1_T9_10_11_2026",
       "Q2_T12_2026_02_2027",
@@ -87,28 +140,28 @@ window.YearlySummary = {
           </thead>
           <tbody>
             ${rowsHtml}
-            <tr style="background:#eff6ff;font-weight:700">
+            <tr style="background:rgba(37,99,235,0.16);font-weight:700">
               <td style="text-align:center">5</td>
               <td>Sơ kết Học kỳ I (Quý I × 3 + Quý II × 3) ÷ 6</td>
               <td style="text-align:center">${yr.hk1.A.toFixed(2)}</td>
               <td style="text-align:center">${yr.hk1.B.toFixed(2)}</td>
-              <td style="text-align:center;color:#1d4ed8">${yr.hk1.total.toFixed(2)}</td>
+              <td style="text-align:center;color:#60a5fa">${yr.hk1.total.toFixed(2)}</td>
               <td>Trung bình 6 tháng HK I</td>
             </tr>
-            <tr style="background:#eff6ff;font-weight:700">
+            <tr style="background:rgba(37,99,235,0.16);font-weight:700">
               <td style="text-align:center">6</td>
               <td>Học kỳ II (Quý III × 3 + Quý IV × 1) ÷ 4</td>
               <td style="text-align:center">${yr.hk2.A.toFixed(2)}</td>
               <td style="text-align:center">${yr.hk2.B.toFixed(2)}</td>
-              <td style="text-align:center;color:#1d4ed8">${yr.hk2.total.toFixed(2)}</td>
+              <td style="text-align:center;color:#60a5fa">${yr.hk2.total.toFixed(2)}</td>
               <td>Trung bình 4 tháng HK II</td>
             </tr>
-            <tr style="background:#dcfce7;font-weight:800">
+            <tr style="background:rgba(16,185,129,0.22);font-weight:800">
               <td style="text-align:center">7</td>
               <td>TỔNG HỢP ĐIỂM NĂM HỌC 2026–2027 (chia 10)</td>
               <td style="text-align:center">${yr.year.A.toFixed(2)}</td>
               <td style="text-align:center">${yr.year.B.toFixed(2)}</td>
-              <td style="text-align:center;color:#059669;font-size:1rem">${yr.year.total.toFixed(2)}</td>
+              <td style="text-align:center;color:#34d399;font-size:1rem">${yr.year.total.toFixed(2)}</td>
               <td>(Q1×3 + Q2×3 + Q3×3 + Q4×1) ÷ 10</td>
             </tr>
           </tbody>
@@ -116,7 +169,7 @@ window.YearlySummary = {
       </div>
 
       <div class="admin-card" style="margin-top:16px">
-        <h3>Biểu mẫu 01 — Xếp loại dự kiến: <span style="color:#1d4ed8">${rank}</span></h3>
+        <h3>Biểu mẫu 01 — Xếp loại dự kiến: <span style="color:#60a5fa">${rank}</span></h3>
         <div class="cond-grid">
           <div class="cond-box ${cond1 ? "pass" : "fail"}">${cond1 ? "✅" : "⬜"} Tiêu chí chung tốt (A ≥ 27đ, A1 = 10đ)</div>
           <div class="cond-box ${cond2 ? "pass" : "fail"}">${cond2 ? "✅" : "⬜"} Hoàn thành 100% mục tiêu trọng tâm (*)</div>
@@ -126,22 +179,22 @@ window.YearlySummary = {
       </div>
 
       <div class="admin-card" style="margin-top:14px">
-        <h3>Nhận xét, Đánh giá cuối năm (Đưa vào Phiếu xếp loại NĐ 233/2026)</h3>
+        <h3>Nhận xét, Đánh giá cuối năm (Đưa vào Phiếu xếp loại NĐ 233/2026 — Tự động lưu khi gõ)</h3>
         <div class="admin-grid">
           <div>
             <label><b>Ưu điểm (Tổ đánh giá):</b></label>
-            <textarea id="rem-dept-pros" rows="2" style="width:100%">${remarks.deptPros || ""}</textarea>
+            <textarea id="rem-dept-pros" rows="2" style="width:100%" oninput="YearlySummary.scheduleAutoSave()">${remarks.deptPros || ""}</textarea>
             <label style="margin-top:8px;display:block"><b>Hạn chế, khuyết điểm (Tổ đánh giá):</b></label>
-            <textarea id="rem-dept-cons" rows="2" style="width:100%">${remarks.deptCons || ""}</textarea>
+            <textarea id="rem-dept-cons" rows="2" style="width:100%" oninput="YearlySummary.scheduleAutoSave()">${remarks.deptCons || ""}</textarea>
           </div>
           <div>
             <label><b>Ưu điểm (Hiệu trưởng):</b></label>
-            <textarea id="rem-prin-pros" rows="2" style="width:100%">${remarks.prinPros || ""}</textarea>
+            <textarea id="rem-prin-pros" rows="2" style="width:100%" oninput="YearlySummary.scheduleAutoSave()">${remarks.prinPros || ""}</textarea>
             <label style="margin-top:8px;display:block"><b>Hạn chế &amp; Phương án xử lý (nếu có):</b></label>
-            <textarea id="rem-prin-cons" rows="2" style="width:100%">${remarks.prinCons || ""}</textarea>
+            <textarea id="rem-prin-cons" rows="2" style="width:100%" oninput="YearlySummary.scheduleAutoSave()">${remarks.prinCons || ""}</textarea>
           </div>
         </div>
-        <button class="btn btn-primary" style="margin-top:10px" onclick="YearlySummary.saveRemarks()">💾 Lưu Nhận xét cuối năm</button>
+        <button class="btn btn-success" style="margin-top:10px" onclick="YearlySummary.saveRemarks()">💾 Lưu Nhận xét cuối năm</button>
       </div>`;
   },
 
@@ -166,12 +219,10 @@ window.YearlySummary = {
   },
 
   async saveRemarks() {
-    await window.DataService.saveYearlyRemarks(window.App.targetUser.id, {
-      deptPros: document.getElementById("rem-dept-pros").value,
-      deptCons: document.getElementById("rem-dept-cons").value,
-      prinPros: document.getElementById("rem-prin-pros").value,
-      prinCons: document.getElementById("rem-prin-cons").value
-    });
-    window.App.toast("Đã lưu nhận xét cuối năm!", "success");
+    if (this._autoSaveTimer) {
+      clearTimeout(this._autoSaveTimer);
+      this._autoSaveTimer = null;
+    }
+    await this.persistRemarks(true);
   }
 };
