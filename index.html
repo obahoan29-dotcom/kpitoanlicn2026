@@ -8,28 +8,30 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>.hidden { display: none !important; }</style>
-  <link rel="stylesheet" href="style.css" />
-  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script defer src="config.js"></script>
-  <script defer src="local-vault.js"></script>
-  <script defer src="guides-data.js"></script>
-  <script defer src="catalog-templates.js"></script>
-  <script defer src="kpi-calculator.js"></script>
-  <script defer src="storage-dual.js"></script>
-  <script defer src="data-service.js"></script>
-  <script defer src="file1-importer.js"></script>
-  <script defer src="pdf-guide-viewer.js"></script>
-  <script defer src="modal-kpi.js"></script>
-  <script defer src="common-criteria.js"></script>
-  <script defer src="yearly-summary.js"></script>
-  <script defer src="export-word-nd233.js"></script>
-  <script defer src="approval-dashboard.js"></script>
-  <script defer src="admin-panel.js"></script>
-  <script defer src="app.js"></script>
+  <link rel="stylesheet" href="style.css?v=20261220" />
+  <!-- Các thư viện ngoài chạy async để không bao giờ làm đơ giao diện khi mạng chậm -->
+  <script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+  <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onload="window.DataService?.attachCloudLate?.()"></script>
+  <!-- Các file nội bộ chạy ngay lập tức + có ?v= chống cache cũ -->
+  <script defer src="config.js?v=20261220"></script>
+  <script defer src="local-vault.js?v=20261220"></script>
+  <script defer src="guides-data.js?v=20261220"></script>
+  <script defer src="catalog-templates.js?v=20261220"></script>
+  <script defer src="kpi-calculator.js?v=20261220"></script>
+  <script defer src="storage-dual.js?v=20261220"></script>
+  <script defer src="data-service.js?v=20261220"></script>
+  <script defer src="file1-importer.js?v=20261220"></script>
+  <script defer src="pdf-guide-viewer.js?v=20261220"></script>
+  <script defer src="modal-kpi.js?v=20261220"></script>
+  <script defer src="common-criteria.js?v=20261220"></script>
+  <script defer src="yearly-summary.js?v=20261220"></script>
+  <script defer src="export-word-nd233.js?v=20261220"></script>
+  <script defer src="approval-dashboard.js?v=20261220"></script>
+  <script defer src="admin-panel.js?v=20261220"></script>
+  <script defer src="app.js?v=20261220"></script>
 </head>
 <body class="dark-mode">
   <!-- TRANG CHỦ PORTAL -->
