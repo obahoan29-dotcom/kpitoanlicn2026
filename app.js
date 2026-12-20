@@ -271,6 +271,7 @@ window.App = {
       this.currentUser = user;
       this.targetUser = user;
       this.closeModal("dept-login-modal");
+      window.DataService.refreshSyncBar();
 
       if (user.mustChangePassword) {
         this.openForcePasswordModal(true);
@@ -304,6 +305,7 @@ window.App = {
     if (this.currentUser?.mustChangePassword) {
       this.currentUser = null;
       this.targetUser = null;
+      window.DataService.refreshSyncBar();
       this.toast("Bạn chưa đổi mật khẩu nên hệ thống đã quay lại trang chủ.", "");
     }
   },
@@ -332,6 +334,7 @@ window.App = {
   async enterMainFlow() {
     const role = this.currentUser.role;
     const canApprove = (role === "admin" || role === "dept_head");
+    window.DataService.refreshSyncBar();
 
     document.getElementById("btn-kpi-admin").classList.toggle("hidden", role !== "admin");
     document.getElementById("btn-kpi-update-hints")?.classList.toggle("hidden", role !== "admin");
@@ -498,6 +501,7 @@ window.App = {
     this.closeModal("pdf-fullscreen-modal");
     this.currentUser = null;
     this.targetUser = null;
+    window.DataService.refreshSyncBar();
     this.renderPortalDepts();
     this.toast("Đã đăng xuất!", "");
   },
