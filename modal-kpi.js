@@ -1,4 +1,8 @@
 window.ModalKPI = {
+  HIDDEN_COLS_KEY: "YKB_KPI_HIDDEN_COLS_V1",
+  HINTS_COLLAPSED_KEY: "YKB_KPI_HINTS_COLLAPSED",
+  DEFAULT_HIDDEN_COLS: [2, 5, 6, 7],
+
   currentPeriodId: null,
   tasks: [],
   entries: {},
@@ -6,6 +10,7 @@ window.ModalKPI = {
   periodMeta: { deptApproved: false, principalApproved: false },
   isPeriodLockedForUser: false,
   hiddenCols: new Set([2, 5, 6, 7]),
+  hintsCollapsed: false,
   guideOpen: false,
   fontScalePct: 120,
   tableScheme: "light",
@@ -46,6 +51,21 @@ window.ModalKPI = {
     const savedScale = parseInt(localStorage.getItem("YKB_KPI_FONT_PCT") || "120", 10);
     if (!isNaN(savedScale) && savedScale >= 85 && savedScale <= 170) this.fontScalePct = savedScale;
     this.tableScheme = localStorage.getItem("YKB_KPI_TABLE_SCHEME") || "light";
+
+    // Khôi phục danh sách cột ẩn/hiện cá nhân từ localStorage
+    try {
+      const savedCols = JSON.parse(localStorage.getItem(this.HIDDEN_COLS_KEY) || "null");
+      if (Array.isArray(savedCols)) {
+        this.hiddenCols = new Set(savedCols.map(Number).filter(n => n >= 1 && n <= 16));
+      } else {
+        this.hiddenCols = new Set(this.DEFAULT_HIDDEN_COLS);
+      }
+    } catch (_) {
+      this.hiddenCols = new Set(this.DEFAULT_HIDDEN_COLS);
+    }
+
+    // Khôi phục trạng thái thu gọn gợi ý Cột 10
+    this.hintsCollapsed = localStorage.getItem(this.HINTS_COLLAPSED_KEY) === "1";
 
     const btn = document.getElementById("btn-kpi-dropdown");
     const menu = document.getElementById("kpi-period-dropdown");
@@ -90,6 +110,7 @@ window.ModalKPI = {
     this.initColumnResizers();
     this.applyFontScale();
     this.applyTableScheme();
+    this.applyHintsCollapse(false);
   },
 
   applyFontScale() {
@@ -122,6 +143,28 @@ window.ModalKPI = {
     this.tableScheme = (this.tableScheme === "dark") ? "light" : "dark";
     localStorage.setItem("YKB_KPI_TABLE_SCHEME", this.tableScheme);
     this.applyTableScheme();
+  },
+
+  toggleHintsCollapse() {
+    this.hintsCollapsed = !this.hintsCollapsed;
+    localStorage.setItem(this.HINTS_COLLAPSED_KEY, this.hintsCollapsed ? "1" : "0");
+    this.applyHintsCollapse(true);
+  },
+
+  applyHintsCollapse(refit = true) {
+    const tbl = document.getElementById("kpi-14-table");
+    const btn = document.getElementById("btn-toggle-c10-hints");
+    if (tbl) tbl.classList.toggle("kpi-hints-collapsed", this.hintsCollapsed);
+    if (btn) {
+      btn.innerText = this.hintsCollapsed ? "🔼 Mở rộng gợi ý" : "🔽 Thu gọn gợi ý";
+      btn.classList.toggle("is-collapsed", this.hintsCollapsed);
+    }
+    if (refit) {
+      requestAnimationFrame(() => {
+        this.autoGrowAll();
+        this.fitColumnsToModal();
+      });
+    }
   },
 
   fitColumnsToModal() {
@@ -242,18 +285,30 @@ window.ModalKPI = {
 
   renderColToggleMenu() {
     const menu = document.getElementById("col-toggle-menu");
-    menu.innerHTML = `<div class="dropdown-group-label">Ẩn / Hiện 16 cột (Mặc định ẩn 2, 5, 6, 7)</div>` +
+    menu.innerHTML = `<div class="dropdown-group-label">Ẩn / Hiện 16 cột (Tự nhớ theo máy)</div>` +
       this.COLUMNS_META.map(c => `
         <label class="col-toggle-item">
           <input type="checkbox" ${!this.hiddenCols.has(c.idx) ? "checked" : ""} onchange="ModalKPI.toggleColumn(${c.idx}, this.checked)" />
           <span>[${c.idx}] ${c.label}</span>
         </label>
-      `).join("");
+      `).join("") +
+      `<div style="padding:6px 4px 2px;border-top:1px dashed #cbd5e1;margin-top:4px">
+         <button type="button" class="btn btn-glass-blue btn-xs" style="width:100%;justify-content:center" onclick="ModalKPI.resetDefaultColumns()">↺ Khôi phục mặc định (Ẩn 2,5,6,7)</button>
+       </div>`;
   },
 
   toggleColumn(colIdx, visible) {
-    if (visible) this.hiddenCols.delete(colIdx); else this.hiddenCols.add(colIdx);
+    if (visible) this.hiddenCols.add(colIdx); else this.hiddenCols.delete(colIdx);
+    localStorage.setItem(this.HIDDEN_COLS_KEY, JSON.stringify(Array.from(this.hiddenCols)));
     this.applyColumnVisibility();
+  },
+
+  resetDefaultColumns() {
+    this.hiddenCols = new Set(this.DEFAULT_HIDDEN_COLS);
+    localStorage.setItem(this.HIDDEN_COLS_KEY, JSON.stringify(this.DEFAULT_HIDDEN_COLS));
+    this.renderColToggleMenu();
+    this.applyColumnVisibility();
+    window.App.toast("Đã khôi phục mặc định (Ẩn cột 2, 5, 6, 7 — Hiện cột 9)!", "success");
   },
 
   applyColumnVisibility() {
@@ -386,6 +441,7 @@ window.ModalKPI = {
     document.getElementById("btn-kpi-update-hints")?.classList.toggle("hidden", !this.isAdminUser());
     this.applyFontScale();
     this.applyTableScheme();
+    this.applyHintsCollapse(false);
     this.renderApprovalBar();
     this.renderTable();
     kpiModalEl.classList.remove("hidden");
@@ -749,6 +805,7 @@ window.ModalKPI = {
           ? `<div class="col10-stack col10-box col10-box-${sub.key}">
                <div class="col10-head">
                  <span class="sub-tag ${sub.cls}">${sub.label}</span>
+                 <span class="hint-collapsed-note hidden">💡 Gợi ý (đang thu gọn)</span>
                  <textarea class="hint-admin-inp auto-grow" data-idx="${idx}" data-sub="${sub.key}" rows="2" placeholder="Gợi ý ${sub.label} chung (tự đồng bộ)..." oninput="ModalKPI.autoGrow(this);ModalKPI.onAdminHintInput(this, ${idx}, '${sub.key}')">${this.esc(adminHintVal)}</textarea>
                </div>
                <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="2" placeholder="Nội dung ${sub.label} của hồ sơ..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
@@ -761,7 +818,7 @@ window.ModalKPI = {
                         <span class="hint-admin-text">💡 <i>${this.esc(adminHintVal)}</i></span>
                         ${rowLockedForUser ? "" : `<button type="button" class="hint-copy-btn" title="Chép gợi ý xuống ô nhập" onclick="ModalKPI.copyAdminHint(${idx}, '${sub.key}')">📋 Chép</button>`}
                       </div>`
-                   : `<span class="muted" style="font-size:12px;font-style:italic">Chưa có gợi ý Admin</span>`}
+                   : `<span class="muted hint-empty-note" style="font-size:12px;font-style:italic">Chưa có gợi ý Admin</span>`}
                </div>
                <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="2" ${rowDis} placeholder="Nhập nội dung ${sub.label} của bạn..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
              </div>`;
@@ -887,12 +944,16 @@ window.ModalKPI = {
                 </div>
               </td>
 
-              <td rowspan="3" data-col="16" class="${this.edCls(e, 'ev')}">
+              <td rowspan="3" data-col="16" class="ev-drop-td ${this.edCls(e, 'ev')}"
+                  ondragover="ModalKPI.onEvDragOver(event, this)"
+                  ondragleave="ModalKPI.onEvDragLeave(event, this)"
+                  ondrop="ModalKPI.onEvDrop(event, this, '${this.esc(key)}')">
                 <div class="ev-upload-cell">
-                  <label class="btn btn-file ev-up-btn ${rowLockedForUser ? "hidden" : ""}" title="Upload Ảnh, Video, PDF, Word, Excel (tự nén ảnh & đẩy Google Drive)">
-                    📎 Up minh chứng
+                  <label class="btn btn-file ev-up-btn ${rowLockedForUser ? "hidden" : ""}" title="Bấm chọn hoặc Kéo-Thả Ảnh, Video, PDF, Word, Excel vào ô này">
+                    📎 Up / Kéo-thả file
                     <input type="file" multiple accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx" hidden onchange="ModalKPI.handleUpload(this, '${this.esc(key)}')" />
                   </label>
+                  <div class="ev-drop-hint ${rowLockedForUser ? "hidden" : ""}">Kéo &amp; thả file vào đây</div>
                   <div class="ev-progress-wrap hidden" id="ev-prog-${safeKey}">
                     <div class="ev-progress-track">
                       <div class="ev-progress-bar" id="ev-prog-bar-${safeKey}" style="width:0%"></div>
@@ -1182,7 +1243,7 @@ window.ModalKPI = {
     this.scheduleAutoSave();
   },
 
-  setUploadProgress(safeKey, pct, show = true) {
+  setUploadProgress(safeKey, pct, show = true, done = false) {
     const wrap = document.getElementById(`ev-prog-${safeKey}`);
     const bar = document.getElementById(`ev-prog-bar-${safeKey}`);
     const txt = document.getElementById(`ev-prog-pct-${safeKey}`);
@@ -1190,19 +1251,46 @@ window.ModalKPI = {
     wrap.classList.toggle("hidden", !show);
     const val = Math.max(0, Math.min(100, Math.round(pct)));
     bar.style.width = `${val}%`;
-    txt.innerText = `${val}%`;
+    txt.innerText = done ? `${val}% ✓` : `${val}%`;
+  },
+
+  onEvDragOver(e, tdEl) {
+    e.preventDefault();
+    if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    tdEl?.classList.add("ev-drag-over");
+  },
+
+  onEvDragLeave(e, tdEl) {
+    if (tdEl && e.relatedTarget && tdEl.contains(e.relatedTarget)) return;
+    tdEl?.classList.remove("ev-drag-over");
+  },
+
+  async onEvDrop(e, tdEl, key) {
+    e.preventDefault();
+    tdEl?.classList.remove("ev-drag-over");
+    const entry = this.entries[key];
+    if (this.isRowLockedForCurrentUser(entry)) {
+      return window.App.toast("🔒 Dòng này đã khóa duyệt, không thể tải lên minh chứng!", "error");
+    }
+    const files = Array.from(e.dataTransfer?.files || []);
+    if (!files.length) return;
+    await this.uploadFilesForKey(files, key, tdEl, null);
   },
 
   async handleUpload(fileInput, key) {
     const files = Array.from(fileInput.files || []);
     if (!files.length) return;
+    await this.uploadFilesForKey(files, key, fileInput.closest("td"), fileInput);
+  },
+
+  async uploadFilesForKey(files, key, tdEl, fileInput = null) {
     const safeKey = this.safeId(key);
     const targetUser = window.App.targetUser;
     const depts = await window.DataService.getDepartments();
     const deptName = depts.find(d => d.id === targetUser.departmentId)?.name || "Chung";
 
-    this.setUploadProgress(safeKey, 3, true);
-    window.App.toast("⏳ Đang nén ảnh & xử lý minh chứng...", "");
+    this.setUploadProgress(safeKey, 3, true, false);
+    window.App.toast(`⏳ Đang nén ảnh & tải lên ${files.length} minh chứng...`, "");
     const e = this.ensureEntryNormalized(key);
     let driveCount = 0;
 
@@ -1218,21 +1306,21 @@ window.ModalKPI = {
           taskCode: key
         }, (filePct) => {
           const overall = ((i + filePct / 100) / files.length) * 95;
-          this.setUploadProgress(safeKey, overall, true);
+          this.setUploadProgress(safeKey, overall, true, false);
         });
         if (ev.driveUrl) driveCount++;
         e.evidences.push(ev);
       }
 
-      this.setUploadProgress(safeKey, 98, true);
+      this.setUploadProgress(safeKey, 98, true, false);
       const rowLocked = this.isRowLockedForCurrentUser(e);
       const listEl = document.getElementById(`ev-list-${safeKey}`);
       if (listEl) listEl.innerHTML = this.renderEvChips(key, e.evidences, rowLocked);
-      this.markEdited(fileInput.closest("td"), key, "ev");
+      if (tdEl) this.markEdited(tdEl, key, "ev");
       await this.persistKpiData(false);
 
-      this.setUploadProgress(safeKey, 100, true);
-      setTimeout(() => this.setUploadProgress(safeKey, 0, false), 1600);
+      this.setUploadProgress(safeKey, 100, true, true);
+      setTimeout(() => this.setUploadProgress(safeKey, 0, false, false), 1600);
 
       window.App.toast(
         driveCount > 0
@@ -1241,10 +1329,10 @@ window.ModalKPI = {
         "success"
       );
     } catch (err) {
-      this.setUploadProgress(safeKey, 0, false);
+      this.setUploadProgress(safeKey, 0, false, false);
       window.App.toast("❌ Lỗi upload minh chứng: " + (err.message || err), "error");
     } finally {
-      fileInput.value = "";
+      if (fileInput) fileInput.value = "";
     }
   },
 
