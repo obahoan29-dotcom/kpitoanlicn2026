@@ -24,6 +24,7 @@ window.App = {
 
     document.getElementById("login-form").addEventListener("submit", (e) => this.handleLogin(e));
     document.getElementById("force-pw-form").addEventListener("submit", (e) => this.handleForcePassword(e));
+    document.getElementById("profile-form")?.addEventListener("submit", (e) => this.saveProfileModal(e));
 
     const choicePeriodSel = document.getElementById("choice-period-select");
     if (choicePeriodSel) {
@@ -300,6 +301,46 @@ window.App = {
 
   openChangePw() { this.openForcePasswordModal(false); },
 
+  async openProfileModal() {
+    const u = this.targetUser || this.currentUser;
+    if (!u) return;
+    const depts = await window.DataService.getDepartments();
+    const deptName = depts.find(d => d.id === u.departmentId)?.name || "";
+
+    document.getElementById("prof-user-header").innerHTML =
+      `👤 Đang cập nhật lý lịch cho: <b>${u.fullName}</b> (${u.username}) • Chức danh: <b>${u.jobTitle || "Giáo viên"}</b> • Tổ: <b>${deptName}</b>`;
+    document.getElementById("prof-birth-year").value = u.birthYear || "";
+    document.getElementById("prof-degree").value = u.degree || "";
+    document.getElementById("prof-hsl").value = u.hsl || "";
+    document.getElementById("prof-emulation").value = u.emulation || "";
+    document.getElementById("prof-assignment").value = u.assignmentNote || "";
+
+    document.getElementById("profile-modal").classList.remove("hidden");
+    setTimeout(() => document.getElementById("prof-birth-year").focus(), 60);
+  },
+
+  async saveProfileModal(e) {
+    e.preventDefault();
+    const u = this.targetUser || this.currentUser;
+    if (!u) return;
+    const birthRaw = document.getElementById("prof-birth-year").value.trim();
+    const patch = {
+      birthYear: birthRaw ? Number(birthRaw) : null,
+      degree: document.getElementById("prof-degree").value.trim(),
+      hsl: document.getElementById("prof-hsl").value.trim(),
+      emulation: document.getElementById("prof-emulation").value.trim(),
+      assignmentNote: document.getElementById("prof-assignment").value.trim()
+    };
+    const updated = await window.DataService.updateUser(u.id, patch);
+    if (updated) {
+      if (this.targetUser?.id === u.id) this.targetUser = updated;
+      if (this.currentUser?.id === u.id) this.currentUser = updated;
+    }
+    this.closeModal("profile-modal");
+    await this.refreshChoiceScores();
+    this.toast("✅ Đã lưu Hồ sơ cá nhân (tự động điền vào 6 file Word .docx)!", "success");
+  },
+
   cancelForcePassword() {
     this.closeModal("force-pw-modal");
     if (this.currentUser?.mustChangePassword) {
@@ -493,6 +534,7 @@ window.App = {
 
   logoutToPortal() {
     this.closeModal("choice-modal");
+    this.closeModal("profile-modal");
     this.closeModal("kpi-modal");
     this.closeModal("common-modal");
     this.closeModal("yearly-modal");
