@@ -120,9 +120,9 @@ window.AdminPanel = {
       const hasDrive = Boolean(saved.driveUrl || g.driveUrl);
       const hasLocal = Boolean(saved.localVaultId);
       const stBadge = hasDrive
-        ? `<span class="pill pill-open">✅ Đã nối Drive</span>`
+        ? `<span class="pill pill-open">✅ Đã lên Drive (${this.esc((saved.fileName || "Link").slice(0, 14))})</span>`
         : hasLocal
-          ? `<span class="pill pill-open">📄 Đã nạp PDF (${this.esc((saved.fileName || "").slice(0, 14))})</span>`
+          ? `<span class="pill pill-open">📄 Đã nạp (${this.esc((saved.fileName || "").slice(0, 14))})</span>`
           : `<span class="pill">⏳ Chờ file / Drive</span>`;
       return `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed #cbd5e1;flex-wrap:wrap">
@@ -131,9 +131,9 @@ window.AdminPanel = {
             <div style="margin-top:2px">${stBadge}</div>
           </div>
           <div class="btn-group">
-            <label class="btn btn-glass-blue btn-xs btn-file" title="Upload PDF gốc (lưu máy & tự đẩy lên Drive nếu đã có link GAS)">
-              📤 Upload PDF
-              <input type="file" accept="application/pdf" hidden onchange="AdminPanel.uploadStandardGuidePdf(this, '${g.id}')" />
+            <label class="btn btn-glass-blue btn-xs btn-file" title="Upload Word, PDF, Ảnh, Video -> tự đẩy lên Google Drive (tai_lieu_tham_khao)">
+              📤 Upload File
+              <input type="file" accept=".pdf,.doc,.docx,image/*,video/*" hidden onchange="AdminPanel.uploadStandardGuidePdf(this, '${g.id}')" />
             </label>
             <button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.setGuideDriveLink('${g.id}', '${this.esc(g.title)}')">🔗 Link Drive</button>
             <button type="button" class="btn btn-glass-violet btn-xs" onclick="PdfGuideViewer.openDocument('${g.id}', 'fullscreen')">👁️ Xem</button>
@@ -187,15 +187,16 @@ window.AdminPanel = {
       const guideCell = `
         <td>
           <div class="btn-group">
-            <label class="btn btn-glass-amber btn-xs btn-file" title="Upload file hướng dẫn PDF riêng cho ${this.esc(u.fullName)} (lưu & đẩy Google Drive khi có GAS)">
+            <label class="btn btn-glass-amber btn-xs btn-file" title="Upload Word, PDF, Ảnh, Video hướng dẫn (lên Google Drive: du_lieu_kpi_ykb_tu122026\\tai_lieu_tham_khao)">
               📤 Upload File HD
-              <input type="file" accept="application/pdf" hidden onchange="AdminPanel.uploadUserGuidePdf(this, '${u.id}')" />
+              <input type="file" accept=".pdf,.doc,.docx,image/*,video/*" hidden onchange="AdminPanel.uploadUserGuidePdf(this, '${u.id}')" />
             </label>
             ${uGuide && (uGuide.localVaultId || uGuide.driveUrl)
-              ? `<button type="button" class="btn btn-glass-violet btn-xs" title="Xem ${this.esc(uGuide.fileName || "PDF")}" onclick="AdminPanel.previewUserGuidePdf('${u.id}')">👁️</button>`
+              ? `<button type="button" class="btn btn-glass-violet btn-xs" title="Xem ${this.esc(uGuide.fileName || "Tài liệu")}" onclick="AdminPanel.previewUserGuidePdf('${u.id}')">👁️</button>`
               : ""}
+            ${uGuide?.driveUrl ? `<a class="btn btn-outline btn-xs" href="${this.esc(uGuide.driveUrl)}" target="_blank" title="Mở file trên Google Drive" style="text-decoration:none">☁️</a>` : ""}
           </div>
-          ${uGuide?.fileName ? `<div class="muted" style="font-size:0.72rem;margin-top:2px">${this.esc(uGuide.fileName.slice(0, 20))}</div>` : ""}
+          ${uGuide?.fileName ? `<div class="muted" style="font-size:0.72rem;margin-top:2px">${this.esc(uGuide.fileName.slice(0, 22))}</div>` : ""}
         </td>`;
 
       const deleteCell = isRootAdmin
@@ -257,15 +258,20 @@ window.AdminPanel = {
         </div>
 
         <div class="admin-card">
-          <h3>📚 4 File PDF Hướng dẫn &amp; Đường dẫn Google Drive (GAS)</h3>
+          <h3>📚 Tài liệu Hướng dẫn &amp; Google Drive (GAS)</h3>
           <div style="margin-bottom:8px;padding:7px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:7px">
-            <label style="font-size:0.8rem;font-weight:700;color:#1e3a8a;display:block;margin-bottom:3px">🌐 Đường dẫn GAS Webhook (Chờ kết nối Google Drive):</label>
-            <div style="display:flex;gap:5px">
-              <input type="url" id="adm-gas-url-inp" value="${this.esc(gasUrl)}" placeholder="https://script.google.com/macros/s/.../exec" style="flex:1;padding:4px 7px;font-size:0.8rem" />
+            <label style="font-size:0.8rem;font-weight:700;color:#1e3a8a;display:block;margin-bottom:3px">🌐 Đường dẫn GAS Web App (Kết nối Google Drive):</label>
+            <div style="display:flex;gap:5px;flex-wrap:wrap">
+              <input type="url" id="adm-gas-url-inp" value="${this.esc(gasUrl)}" placeholder="https://script.google.com/macros/s/.../exec" style="flex:1;min-width:180px;padding:4px 7px;font-size:0.8rem" />
               <button type="button" class="btn btn-primary btn-xs" onclick="AdminPanel.saveGasUrl()">💾 Lưu GAS</button>
+              <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.testGasConnection()">🔌 Kiểm tra GAS</button>
+              <button type="button" class="btn btn-glass-amber btn-xs" onclick="AdminPanel.backupToDrive()">☁️ Sao lưu JSON</button>
+            </div>
+            <div id="adm-gas-status" class="muted" style="font-size:0.76rem;margin-top:4px">
+              Đích lưu Admin: <code>du_lieu_kpi_ykb_tu122026\\tai_lieu_tham_khao</code> | GV: <code>minh_chung_ykb122026\\&lt;Tên GV&gt;</code>
             </div>
           </div>
-          <div style="max-height:210px;overflow:auto">${guideDocsRows}</div>
+          <div style="max-height:200px;overflow:auto">${guideDocsRows}</div>
         </div>
 
         <div class="admin-card">
@@ -295,11 +301,11 @@ window.AdminPanel = {
       </div>
 
       <div class="notice-amber" style="margin-bottom:8px">
-        ✏️ <b>Chỉnh sửa trực tiếp &amp; Upload File Hướng dẫn:</b> Bấm trực tiếp vào từng ô để sửa. Cột <b>File HD</b> ngay cạnh mỗi giáo viên cho phép upload file hướng dẫn PDF (lưu sẵn tại máy và tự đẩy lên Google Drive khi có GAS).
+        ✏️ <b>Chỉnh sửa trực tiếp &amp; Upload File Hướng dẫn:</b> Bấm trực tiếp vào từng ô để sửa. Cột <b>File HD</b> ngay cạnh mỗi giáo viên cho phép upload <b>Word, PDF, Ảnh, Video</b> (lưu trên Drive tại <code>du_lieu_kpi_ykb_tu122026\\tai_lieu_tham_khao</code>).
       </div>
 
       <div class="table-scroll">
-        <table class="kpi-table" style="min-width:1420px">
+        <table class="kpi-table" style="min-width:1460px">
           <thead>
             <tr>
               <th style="width:40px">STT</th>
@@ -310,7 +316,7 @@ window.AdminPanel = {
               <th style="width:185px">Quyền</th>
               ${isSupreme ? `<th style="width:115px">Mật khẩu</th>` : ""}
               <th style="width:90px">Trạng thái</th>
-              <th style="width:165px">File Hướng dẫn (PDF/Drive)</th>
+              <th style="width:185px">File HD (Word/PDF/Ảnh/Video)</th>
               <th style="width:160px">Cấp / Reset MK</th>
               <th style="width:75px">Xóa</th>
             </tr>
@@ -326,6 +332,33 @@ window.AdminPanel = {
     const val = document.getElementById("adm-gas-url-inp")?.value || "";
     await window.DataService.saveGasDriveWebhookUrl(val);
     window.App.toast(val ? "✅ Đã lưu đường dẫn GAS Google Drive!" : "Đã xóa đường dẫn GAS.", "success");
+  },
+
+  async testGasConnection() {
+    const val = document.getElementById("adm-gas-url-inp")?.value || "";
+    await window.DataService.saveGasDriveWebhookUrl(val);
+    const statusEl = document.getElementById("adm-gas-status");
+    try {
+      if (statusEl) statusEl.innerHTML = "⏳ Đang kiểm tra kết nối Google Apps Script...";
+      const res = await window.StorageDual.pingGas();
+      if (statusEl) {
+        statusEl.innerHTML = `✅ Kết nối thành công! <a href="${this.esc(res.referenceUrl)}" target="_blank">Mở tai_lieu_tham_khao</a> • <a href="${this.esc(res.evidenceUrl)}" target="_blank">Mở minh_chung_ykb122026</a>`;
+      }
+      window.App.toast("✅ Kết nối GAS Google Drive thành công!", "success");
+    } catch (err) {
+      if (statusEl) statusEl.innerHTML = `<span style="color:#dc2626">❌ Lỗi kết nối GAS: ${this.esc(err.message)}</span>`;
+      window.App.toast("❌ Không kết nối được GAS: " + err.message, "error");
+    }
+  },
+
+  async backupToDrive() {
+    const val = document.getElementById("adm-gas-url-inp")?.value || "";
+    await window.DataService.saveGasDriveWebhookUrl(val);
+    try {
+      await window.StorageDual.backupJsonToDrive();
+    } catch (err) {
+      window.App.toast("❌ Lỗi sao lưu lên Drive: " + err.message, "error");
+    }
   },
 
   async uploadStandardGuidePdf(inp, guideId) {
