@@ -152,8 +152,12 @@ window.ApprovalDashboard = {
     window.App.selectedPeriodId = this.filterPeriodId;
     window.CommonCriteria.currentPeriodId = this.filterPeriodId;
     window.ModalKPI.currentPeriodId = this.filterPeriodId;
-    await window.App.switchTargetUser(u);
     window.App.closeModal("approval-modal");
+    window.App.closeModal("kpi-modal");
+    window.App.closeModal("common-modal");
+    window.App.closeModal("yearly-modal");
+    window.App.closeModal("admin-modal");
+    await window.App.switchTargetUser(u);
     await window.App.openChoiceModal();
   },
 
