@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>.hidden { display: none !important; }</style>
-  <link rel="stylesheet" href="style.css?v=20261220" />
+  <link rel="stylesheet" href="style.css?v=20261221" />
   <!-- Các thư viện ngoài chạy async để không bao giờ làm đơ giao diện khi mạng chậm -->
   <script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
@@ -16,22 +16,22 @@
   <script async src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onload="window.DataService?.attachCloudLate?.()"></script>
   <!-- Các file nội bộ chạy ngay lập tức + có ?v= chống cache cũ -->
-  <script defer src="config.js?v=20261220"></script>
-  <script defer src="local-vault.js?v=20261220"></script>
-  <script defer src="guides-data.js?v=20261220"></script>
-  <script defer src="catalog-templates.js?v=20261220"></script>
-  <script defer src="kpi-calculator.js?v=20261220"></script>
-  <script defer src="storage-dual.js?v=20261220"></script>
-  <script defer src="data-service.js?v=20261220"></script>
-  <script defer src="file1-importer.js?v=20261220"></script>
-  <script defer src="pdf-guide-viewer.js?v=20261220"></script>
-  <script defer src="modal-kpi.js?v=20261220"></script>
-  <script defer src="common-criteria.js?v=20261220"></script>
-  <script defer src="yearly-summary.js?v=20261220"></script>
-  <script defer src="export-word-nd233.js?v=20261220"></script>
-  <script defer src="approval-dashboard.js?v=20261220"></script>
-  <script defer src="admin-panel.js?v=20261220"></script>
-  <script defer src="app.js?v=20261220"></script>
+  <script defer src="config.js?v=20261221"></script>
+  <script defer src="local-vault.js?v=20261221"></script>
+  <script defer src="guides-data.js?v=20261221"></script>
+  <script defer src="catalog-templates.js?v=20261221"></script>
+  <script defer src="kpi-calculator.js?v=20261221"></script>
+  <script defer src="storage-dual.js?v=20261221"></script>
+  <script defer src="data-service.js?v=20261221"></script>
+  <script defer src="file1-importer.js?v=20261221"></script>
+  <script defer src="pdf-guide-viewer.js?v=20261221"></script>
+  <script defer src="modal-kpi.js?v=20261221"></script>
+  <script defer src="common-criteria.js?v=20261221"></script>
+  <script defer src="yearly-summary.js?v=20261221"></script>
+  <script defer src="export-word-nd233.js?v=20261221"></script>
+  <script defer src="approval-dashboard.js?v=20261221"></script>
+  <script defer src="admin-panel.js?v=20261221"></script>
+  <script defer src="app.js?v=20261221"></script>
 </head>
 <body class="dark-mode">
   <!-- TRANG CHỦ PORTAL -->
@@ -262,7 +262,7 @@
     <div class="ws-toolbar-rich ws-toolbar-compact">
       <div class="ws-top-row">
         <div class="ws-brand">
-          <button class="btn btn-glass-slate btn-xs" onclick="App.backFromMain()">⬅️ Back</button>
+          <button type="button" class="btn btn-glass-slate btn-xs" onclick="App.backFromMain()">⬅️ Back</button>
           <b id="kpi-modal-title" style="font-size:1rem">CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO</b>
           <span id="kpi-modal-subtitle" class="ws-user-pill"></span>
         </div>
@@ -278,9 +278,9 @@
             <button type="button" class="btn btn-glass-slate btn-xs" onclick="ModalKPI.adjustFontSize(1)">A+</button>
           </div>
           <button type="button" id="btn-kpi-table-scheme" class="btn btn-glass-slate btn-xs" onclick="ModalKPI.toggleTableScheme()" title="Chuyển giữa Bảng nền sáng chữ đen (A) và Bảng nền tối (B)">🎨 Bảng: Sáng (Chữ đen)</button>
-          <button id="btn-kpi-dropdown" class="btn btn-glass-cyan btn-xs">📅 Chọn Quý ▾</button>
-          <button id="btn-col-toggle" class="btn btn-glass-slate btn-xs">👁️ Ẩn/Hiện cột ▾</button>
-          <button class="btn btn-glass-emerald btn-xs" onclick="ModalKPI.savePeriodKPI()">💾 Lưu KPI</button>
+          <button type="button" id="btn-kpi-dropdown" class="btn btn-glass-cyan btn-xs">📅 Chọn Quý ▾</button>
+          <button type="button" id="btn-col-toggle" class="btn btn-glass-slate btn-xs">👁️ Ẩn/Hiện cột ▾</button>
+          <button type="button" id="btn-kpi-save-top" class="btn btn-glass-emerald btn-sm btn-save-kpi-wide" onclick="ModalKPI.savePeriodKPI()">💾 Lưu KPI</button>
         </div>
       </div>
 
@@ -307,18 +307,18 @@
             <option value="vt_vcht14">Văn thư (7 việc)</option>
           </select>
 
-          <button class="btn btn-glass-rose btn-xs" onclick="ModalKPI.quickFillAll(90)">⚡ Đạt 90%</button>
-          <button class="btn btn-glass-emerald btn-xs" onclick="ModalKPI.quickFillAll(100)">🌟 Vượt 100%</button>
-          <button id="btn-kpi-update-hints" class="btn btn-glass-amber btn-xs hidden" title="Đồng bộ gợi ý Cột 10 & Cột 11 cho mọi giáo viên" onclick="ModalKPI.updateAdminHints(true)">📢 Đồng bộ gợi ý</button>
+          <button type="button" class="btn btn-glass-rose btn-xs" onclick="ModalKPI.quickFillAll(90)">⚡ Đạt 90%</button>
+          <button type="button" class="btn btn-glass-emerald btn-xs" onclick="ModalKPI.quickFillAll(100)">🌟 Vượt 100%</button>
+          <button type="button" id="btn-kpi-update-hints" class="btn btn-glass-amber btn-xs hidden" title="Đồng bộ gợi ý Cột 10 & Cột 11 cho mọi giáo viên" onclick="ModalKPI.updateAdminHints(true)">📢 Đồng bộ gợi ý</button>
         </div>
 
         <div class="ws-actions-right">
-          <button class="btn btn-glass-blue btn-xs" onclick="App.switchKpiToCommon30()">🔄 Chuyển sang Tiêu chí chung (30đ)</button>
-          <button id="btn-kpi-yearly" class="btn btn-glass-cyan btn-xs hidden" onclick="App.openSubModal('yearly-modal')">📊 Tổng hợp năm</button>
-          <button id="btn-kpi-approval" class="btn btn-glass-emerald btn-xs hidden" onclick="App.chooseOptionApprove()">✅ Duyệt</button>
-          <button id="btn-kpi-admin" class="btn btn-glass-dark btn-xs hidden" onclick="App.openSubModal('admin-modal')">👑 Admin</button>
-          <button id="btn-kpi-guide-menu" class="btn btn-glass-amber btn-xs" onclick="PdfGuideViewer.toggleMenu(event)">📖 Xem hướng dẫn chấm KPI ▾</button>
-          <button id="btn-kpi-export-menu" class="btn btn-glass-violet btn-xs" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả ▾</button>
+          <button type="button" class="btn btn-glass-blue btn-xs" onclick="App.switchKpiToCommon30()">🔄 Chuyển sang Tiêu chí chung (30đ)</button>
+          <button type="button" id="btn-kpi-yearly" class="btn btn-glass-cyan btn-xs hidden" onclick="App.openSubModal('yearly-modal')">📊 Tổng hợp năm</button>
+          <button type="button" id="btn-kpi-approval" class="btn btn-glass-emerald btn-xs hidden" onclick="App.chooseOptionApprove()">✅ Duyệt</button>
+          <button type="button" id="btn-kpi-admin" class="btn btn-glass-dark btn-xs hidden" onclick="App.openSubModal('admin-modal')">👑 Admin</button>
+          <button type="button" id="btn-kpi-guide-menu" class="btn btn-glass-amber btn-xs" onclick="PdfGuideViewer.toggleMenu(event)">📖 Xem hướng dẫn chấm KPI ▾</button>
+          <button type="button" id="btn-kpi-export-menu" class="btn btn-glass-violet btn-xs" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả ▾</button>
         </div>
       </div>
     </div>
@@ -385,9 +385,9 @@
       </div>
       <div id="kpi-approval-bar" class="btn-group"></div>
       <div class="btn-group">
-        <button class="btn btn-glass-slate btn-xs" onclick="ModalKPI.addRow()">➕ Thêm dòng</button>
-        <button class="btn btn-glass-amber btn-xs" onclick="DataService.exportFullBackupJSON()">💾 Lưu JSON</button>
-        <button class="btn btn-glass-emerald btn-xs" onclick="ModalKPI.savePeriodKPI()">💾 Lưu toàn bộ KPI</button>
+        <button type="button" class="btn btn-glass-slate btn-xs" onclick="ModalKPI.addRow()">➕ Thêm dòng</button>
+        <button type="button" class="btn btn-glass-amber btn-xs" onclick="DataService.exportFullBackupJSON()">💾 Lưu JSON</button>
+        <button type="button" id="btn-kpi-save-bottom" class="btn btn-glass-emerald btn-sm btn-save-kpi-wide" onclick="ModalKPI.savePeriodKPI()">💾 Lưu toàn bộ KPI</button>
       </div>
     </div>
   </div>
@@ -414,7 +414,7 @@
     <div class="ws-toolbar-rich">
       <div class="ws-top-row">
         <div class="ws-brand">
-          <button class="btn btn-glass-slate btn-sm" onclick="App.closeCommonModal()">⬅️ Back</button>
+          <button type="button" class="btn btn-glass-slate btn-sm" onclick="App.closeCommonModal()">⬅️ Back</button>
           <b>📋 CHẤM ĐIỂM TIÊU CHÍ CHUNG 30 ĐIỂM</b>
           <span id="cc-autosave-status" class="autosave-pill">☁️ Tự động lưu</span>
         </div>
@@ -424,10 +424,10 @@
             <select id="common-target-select" class="select-compact"></select>
           </div>
           <select id="common-period-select" class="select-compact select-glass"></select>
-          <button id="btn-cc-fillmax" class="btn btn-glass-rose btn-sm" onclick="CommonCriteria.fillMaxSelf()">⚡ Tự chấm tối đa (30đ)</button>
-          <button class="btn btn-glass-emerald btn-sm" onclick="App.switchCommon30ToKpi()">🎯 Chuyển sang Chấm KPI nhiệm vụ (70đ)</button>
-          <button class="btn btn-glass-blue btn-sm" onclick="CommonCriteria.save()">💾 Lưu Tiêu chí chung</button>
-          <button class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả</button>
+          <button type="button" id="btn-cc-fillmax" class="btn btn-glass-rose btn-sm" onclick="CommonCriteria.fillMaxSelf()">⚡ Tự chấm tối đa (30đ)</button>
+          <button type="button" class="btn btn-glass-emerald btn-sm" onclick="App.switchCommon30ToKpi()">🎯 Chuyển sang Chấm KPI nhiệm vụ (70đ)</button>
+          <button type="button" class="btn btn-glass-blue btn-sm" onclick="CommonCriteria.save()">💾 Lưu Tiêu chí chung</button>
+          <button type="button" class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả</button>
         </div>
       </div>
     </div>
@@ -439,14 +439,14 @@
     <div class="ws-toolbar-rich">
       <div class="ws-top-row">
         <div class="ws-brand">
-          <button class="btn btn-glass-slate btn-sm" onclick="App.closeYearlyModal()">⬅️ Back</button>
+          <button type="button" class="btn btn-glass-slate btn-sm" onclick="App.closeYearlyModal()">⬅️ Back</button>
           <b>📊 Biểu mẫu 04 &amp; 01 — Theo dõi điểm các Quý &amp; Tổng hợp Năm</b>
           <span id="yr-autosave-status" class="autosave-pill">☁️ Tự động lưu</span>
         </div>
         <div class="btn-group">
-          <button class="btn btn-glass-blue btn-sm" onclick="ExportWordND233.printND233()">🖨️ In / PDF Phiếu NĐ 233</button>
-          <button class="btn btn-glass-emerald btn-sm" onclick="ExportWordND233.exportSchoolExcel()">📊 Excel</button>
-          <button class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả</button>
+          <button type="button" class="btn btn-glass-blue btn-sm" onclick="ExportWordND233.printND233()">🖨️ In / PDF Phiếu NĐ 233</button>
+          <button type="button" class="btn btn-glass-emerald btn-sm" onclick="ExportWordND233.exportSchoolExcel()">📊 Excel</button>
+          <button type="button" class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả</button>
         </div>
       </div>
     </div>
@@ -458,13 +458,13 @@
     <div class="ws-toolbar-rich">
       <div class="ws-top-row">
         <div class="ws-brand">
-          <button class="btn btn-glass-slate btn-sm" onclick="App.closeModal('approval-modal')">⬅️ Back</button>
+          <button type="button" class="btn btn-glass-slate btn-sm" onclick="App.closeModal('approval-modal')">⬅️ Back</button>
           <b id="approval-modal-title" style="font-size:1.1rem">TOÀN TRƯỜNG</b>
         </div>
         <div class="btn-group">
-          <button class="btn btn-glass-emerald btn-sm" onclick="ApprovalDashboard.render()">🔄 Làm mới</button>
-          <button id="apv-batch-zip-btn" class="btn btn-glass-amber btn-sm" onclick="ApprovalDashboard.exportCurrentFilterZip()">📦 Xuất ZIP Word hàng loạt</button>
-          <button class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.exportSchoolExcel()">📊 Xuất Excel Danh sách</button>
+          <button type="button" class="btn btn-glass-emerald btn-sm" onclick="ApprovalDashboard.render()">🔄 Làm mới</button>
+          <button type="button" id="apv-batch-zip-btn" class="btn btn-glass-amber btn-sm" onclick="ApprovalDashboard.exportCurrentFilterZip()">📦 Xuất ZIP Word hàng loạt</button>
+          <button type="button" class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.exportSchoolExcel()">📊 Xuất Excel Danh sách</button>
         </div>
       </div>
     </div>
@@ -476,7 +476,7 @@
     <div class="ws-toolbar-rich ws-toolbar-compact">
       <div class="ws-top-row">
         <div class="ws-brand">
-          <button class="btn btn-glass-slate btn-xs" onclick="App.backFromAdmin()">⬅️ Back</button>
+          <button type="button" class="btn btn-glass-slate btn-xs" onclick="App.backFromAdmin()">⬅️ Back</button>
           <b>👑 Quản trị viên Tối cao — Trường THPT Yên Khánh B</b>
         </div>
         <div class="btn-group">
@@ -485,10 +485,10 @@
             ♻️ Khôi phục Backup
             <input type="file" accept=".zip,.json" hidden onchange="AdminPanel.restoreSchoolBackup(this)" />
           </label>
-          <button id="btn-admin-view-kpi" class="btn btn-glass-cyan btn-xs">👁️ Xem KPI toàn trường / tổ ▾</button>
-          <button class="btn btn-glass-amber btn-xs" onclick="ExportWordND233.exportBatchZip('school')">📦 Xuất ZIP Toàn trường</button>
-          <button class="btn btn-glass-rose btn-xs" onclick="AdminPanel.requestResetDemo()">🔄 Khôi phục mẫu</button>
-          <button class="btn btn-glass-violet btn-xs" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả</button>
+          <button type="button" id="btn-admin-view-kpi" class="btn btn-glass-cyan btn-xs">👁️ Xem KPI toàn trường / tổ ▾</button>
+          <button type="button" class="btn btn-glass-amber btn-xs" onclick="ExportWordND233.exportBatchZip('school')">📦 Xuất ZIP Toàn trường</button>
+          <button type="button" class="btn btn-glass-rose btn-xs" onclick="AdminPanel.requestResetDemo()">🔄 Khôi phục mẫu</button>
+          <button type="button" class="btn btn-glass-violet btn-xs" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả</button>
         </div>
       </div>
     </div>
@@ -640,10 +640,10 @@
     <div class="modal-box" style="max-width:860px;text-align:center">
       <div class="modal-header">
         <div class="btn-group">
-          <button class="btn btn-outline btn-xs" onclick="App.closeModal('preview-modal')">⬅️ Back</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="App.closeModal('preview-modal')">⬅️ Back</button>
           <h3 id="preview-title" style="margin:0">Xem minh chứng</h3>
         </div>
-        <button class="btn btn-danger btn-xs" onclick="App.closeModal('preview-modal')">✕ Đóng</button>
+        <button type="button" class="btn btn-danger btn-xs" onclick="App.closeModal('preview-modal')">✕ Đóng</button>
       </div>
       <div id="preview-body" style="padding:14px;max-height:72vh;overflow:auto"></div>
     </div>
