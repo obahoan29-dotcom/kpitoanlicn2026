@@ -5,11 +5,12 @@ window.ModalKPI = {
   adminHints: {},
   periodMeta: { deptApproved: false, principalApproved: false },
   isPeriodLockedForUser: false,
-  hiddenCols: new Set([2, 5, 7, 9]),
+  hiddenCols: new Set([2, 5, 6, 7]),
   guideOpen: false,
   fontScalePct: 120,
   tableScheme: "light",
   _autoSaveTimer: null,
+  _saveFlashTimer: null,
   _pendingHintSync: false,
   _dirty: false,
   _unloadBound: false,
@@ -24,8 +25,8 @@ window.ModalKPI = {
     { idx: 6, label: "Số lượng, ĐVT" },
     { idx: 7, label: "SL, CL, Tiến độ" },
     { idx: 8, label: "Điểm giao" },
-    { idx: 9, label: "Kết quả & căn cứ chấm (Gộp C10)" },
-    { idx: 10, label: "Phân loại kết quả (Gợi ý)" },
+    { idx: 9, label: "Kết quả và căn cứ chấm (Từ C10)" },
+    { idx: 10, label: "Phân loại kết quả (Gợi ý & Nhập)" },
     { idx: 11, label: "Mức chấm (Chi tiết phân số)" },
     { idx: 12, label: "Mức chấm (%)" },
     { idx: 13, label: "Đóng góp KPI" },
@@ -141,6 +142,33 @@ window.ModalKPI = {
     if (el) el.innerText = txt;
   },
 
+  flashSaveButtons(savedTextTop = "✅ Đã lưu KPI!", savedTextBottom = "✅ Đã lưu toàn bộ KPI!") {
+    const topBtn = document.getElementById("btn-kpi-save-top");
+    const botBtn = document.getElementById("btn-kpi-save-bottom");
+    if (this._saveFlashTimer) clearTimeout(this._saveFlashTimer);
+
+    if (topBtn) {
+      topBtn.innerText = savedTextTop;
+      topBtn.classList.add("is-saved-flash");
+    }
+    if (botBtn) {
+      botBtn.innerText = savedTextBottom;
+      botBtn.classList.add("is-saved-flash");
+    }
+
+    this._saveFlashTimer = setTimeout(() => {
+      this._saveFlashTimer = null;
+      if (topBtn) {
+        topBtn.innerText = "💾 Lưu KPI";
+        topBtn.classList.remove("is-saved-flash");
+      }
+      if (botBtn) {
+        botBtn.innerText = "💾 Lưu toàn bộ KPI";
+        botBtn.classList.remove("is-saved-flash");
+      }
+    }, 2200);
+  },
+
   scheduleAutoSave(opts = {}) {
     this._dirty = true;
     this.setAutoSaveLabel("⏳ Đang lưu...");
@@ -165,10 +193,14 @@ window.ModalKPI = {
   async persistKpiData(showToast = false) {
     const userId = window.App?.targetUser?.id;
     const periodId = this.currentPeriodId;
-    if (!userId || !periodId) return;
+    if (!userId || !periodId) {
+      if (showToast) window.App?.toast("⚠️ Chưa xác định được hồ sơ hoặc kỳ đánh giá!", "error");
+      return false;
+    }
     if (!this.isAdminUser() && this.isPeriodLockedForUser) {
       this._dirty = false;
-      return;
+      if (showToast) window.App?.toast("🔒 Kỳ này đã bị Admin khóa!", "error");
+      return false;
     }
 
     if (this._pendingHintSync && this.isAdminUser()) {
@@ -194,20 +226,23 @@ window.ModalKPI = {
       })
     ]);
     this._dirty = false;
-    this.setAutoSaveLabel("✅ Đã tự động lưu");
+    const timeStr = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+    this.setAutoSaveLabel(showToast ? `✅ Đã lưu lúc ${timeStr}` : "✅ Đã tự động lưu");
 
     if (showToast) {
-      window.App.toast("✅ Đã lưu", "success");
-      window.App.refreshChoiceScores();
-      if (window.YearlySummary && !document.getElementById("yearly-modal").classList.contains("hidden")) {
+      this.flashSaveButtons();
+      window.App.toast(`✅ Đã lưu KPI thành công (${timeStr})!`, "success");
+      window.App.refreshChoiceScores?.();
+      if (window.YearlySummary && !document.getElementById("yearly-modal")?.classList.contains("hidden")) {
         window.YearlySummary.render();
       }
     }
+    return true;
   },
 
   renderColToggleMenu() {
     const menu = document.getElementById("col-toggle-menu");
-    menu.innerHTML = `<div class="dropdown-group-label">Ẩn / Hiện 16 cột (Mặc định ẩn 2, 5, 7, 9)</div>` +
+    menu.innerHTML = `<div class="dropdown-group-label">Ẩn / Hiện 16 cột (Mặc định ẩn 2, 5, 6, 7)</div>` +
       this.COLUMNS_META.map(c => `
         <label class="col-toggle-item">
           <input type="checkbox" ${!this.hiddenCols.has(c.idx) ? "checked" : ""} onchange="ModalKPI.toggleColumn(${c.idx}, this.checked)" />
@@ -312,9 +347,10 @@ window.ModalKPI = {
   async open(periodId) {
     const kpiModalEl = document.getElementById("kpi-modal");
     if (kpiModalEl && !kpiModalEl.classList.contains("hidden")) {
-      await this.flushAutoSave();
+      try { await this.flushAutoSave(); } catch (_) {}
     }
 
+    document.getElementById("yearly-modal")?.classList.add("hidden");
     document.getElementById("kpi-period-dropdown")?.classList.add("hidden");
     document.getElementById("col-toggle-menu")?.classList.add("hidden");
     document.getElementById("kpi-guide-dropdown")?.classList.add("hidden");
@@ -339,7 +375,6 @@ window.ModalKPI = {
 
     this.isPeriodLockedForUser = Boolean(locks[this.currentPeriodId]) && !this.isAdminUser();
 
-    // NÚT TỔNG HỢP NĂM CHỈ HIỆN Ở QUÝ 4
     const yearlyBtn = document.getElementById("btn-kpi-yearly");
     if (yearlyBtn) yearlyBtn.classList.toggle("hidden", this.currentPeriodId !== "Q4_T6_2027");
 
@@ -480,8 +515,19 @@ window.ModalKPI = {
   },
 
   async close() {
-    await this.flushAutoSave();
-    document.getElementById("kpi-modal").classList.add("hidden");
+    document.getElementById("kpi-modal")?.classList.add("hidden");
+    document.getElementById("kpi-period-dropdown")?.classList.add("hidden");
+    document.getElementById("col-toggle-menu")?.classList.add("hidden");
+    document.getElementById("kpi-guide-dropdown")?.classList.add("hidden");
+    document.body.style.cursor = "";
+    document.body.style.userSelect = "";
+    const guideIframe = document.getElementById("kpi-guide-iframe");
+    if (guideIframe) guideIframe.style.pointerEvents = "auto";
+    try {
+      await this.flushAutoSave();
+    } catch (err) {
+      console.warn("Lỗi lưu nền khi đóng bảng KPI:", err);
+    }
   },
 
   addRow() {
@@ -589,11 +635,9 @@ window.ModalKPI = {
   },
 
   buildCol9MergedHtml(idx, e) {
-    const h = this.adminHints[idx] || {};
     const getLine = (subKey, lbl) => {
       const teacherTxt = String(e[subKey + "Hint"] ?? "").trim();
-      const adminTxt = String(h[subKey] ?? "").trim();
-      const val = teacherTxt || adminTxt || "—";
+      const val = teacherTxt || "-";
       return `<div class="col9-item"><b>${lbl}:</b> ${this.esc(val)}</div>`;
     };
     return `${getLine("sl", "SL")}${getLine("cl", "CL")}${getLine("td", "TĐ")}`;
@@ -702,14 +746,14 @@ window.ModalKPI = {
         const teacherVal = e[sub.key + "Hint"] ?? "";
 
         const col10LayerHtml = isAdmin
-          ? `<div class="col10-stack">
+          ? `<div class="col10-stack col10-box col10-box-${sub.key}">
                <div class="col10-head">
                  <span class="sub-tag ${sub.cls}">${sub.label}</span>
                  <textarea class="hint-admin-inp auto-grow" data-idx="${idx}" data-sub="${sub.key}" rows="2" placeholder="Gợi ý ${sub.label} chung (tự đồng bộ)..." oninput="ModalKPI.autoGrow(this);ModalKPI.onAdminHintInput(this, ${idx}, '${sub.key}')">${this.esc(adminHintVal)}</textarea>
                </div>
                <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="2" placeholder="Nội dung ${sub.label} của hồ sơ..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
              </div>`
-          : `<div class="col10-stack">
+          : `<div class="col10-stack col10-box col10-box-${sub.key}">
                <div class="col10-head">
                  <span class="sub-tag ${sub.cls}">${sub.label}</span>
                  ${adminHintVal
@@ -753,6 +797,8 @@ window.ModalKPI = {
         const teacherLockStatus = (!isReviewer && anyLockIcon)
           ? `<div class="green-lock-badge">🔒 ${isPrinLockedRow && isDeptLockedRow ? "Tổ & HT" : isPrinLockedRow ? "HT đã duyệt" : "Tổ đã duyệt"}</div>`
           : "";
+
+        const safeKey = this.safeId(key);
 
         return `
           <tr class="${rowClasses}" ${isFirst ? `data-task-main="${idx}"` : ""} data-idx="${idx}" data-key="${this.esc(key)}">
@@ -847,7 +893,13 @@ window.ModalKPI = {
                     📎 Up minh chứng
                     <input type="file" multiple accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx" hidden onchange="ModalKPI.handleUpload(this, '${this.esc(key)}')" />
                   </label>
-                  <div class="ev-thumb-list" id="ev-list-${this.safeId(key)}">${this.renderEvChips(key, e.evidences || [], rowLockedForUser)}</div>
+                  <div class="ev-progress-wrap hidden" id="ev-prog-${safeKey}">
+                    <div class="ev-progress-track">
+                      <div class="ev-progress-bar" id="ev-prog-bar-${safeKey}" style="width:0%"></div>
+                    </div>
+                    <span class="ev-progress-pct" id="ev-prog-pct-${safeKey}">0%</span>
+                  </div>
+                  <div class="ev-thumb-list" id="ev-list-${safeKey}">${this.renderEvChips(key, e.evidences || [], rowLockedForUser)}</div>
                 </div>
               </td>
               <td rowspan="3" data-col="16" class="${this.edCls(e, 'loc')}">
@@ -864,7 +916,6 @@ window.ModalKPI = {
   onAdminHintInput(el, idx, subKey) {
     this.adminHints[idx] = this.adminHints[idx] || {};
     this.adminHints[idx][subKey] = el.value;
-    this.updateCol9Merged(idx);
     this.scheduleAutoSave({ syncHints: true });
   },
 
@@ -1131,40 +1182,70 @@ window.ModalKPI = {
     this.scheduleAutoSave();
   },
 
+  setUploadProgress(safeKey, pct, show = true) {
+    const wrap = document.getElementById(`ev-prog-${safeKey}`);
+    const bar = document.getElementById(`ev-prog-bar-${safeKey}`);
+    const txt = document.getElementById(`ev-prog-pct-${safeKey}`);
+    if (!wrap || !bar || !txt) return;
+    wrap.classList.toggle("hidden", !show);
+    const val = Math.max(0, Math.min(100, Math.round(pct)));
+    bar.style.width = `${val}%`;
+    txt.innerText = `${val}%`;
+  },
+
   async handleUpload(fileInput, key) {
     const files = Array.from(fileInput.files || []);
     if (!files.length) return;
+    const safeKey = this.safeId(key);
     const targetUser = window.App.targetUser;
     const depts = await window.DataService.getDepartments();
     const deptName = depts.find(d => d.id === targetUser.departmentId)?.name || "Chung";
 
+    this.setUploadProgress(safeKey, 3, true);
     window.App.toast("⏳ Đang nén ảnh & xử lý minh chứng...", "");
     const e = this.ensureEntryNormalized(key);
     let driveCount = 0;
 
-    for (const f of files) {
-      const ev = await window.StorageDual.uploadEvidence(f, {
-        schoolYear: window.APP_CONFIG.SCHOOL_YEAR,
-        department: deptName,
-        fullName: targetUser.fullName,
-        username: targetUser.username,
-        periodId: this.currentPeriodId,
-        taskCode: key
-      });
-      if (ev.driveUrl) driveCount++;
-      e.evidences.push(ev);
+    try {
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        const ev = await window.StorageDual.uploadEvidence(f, {
+          schoolYear: window.APP_CONFIG.SCHOOL_YEAR,
+          department: deptName,
+          fullName: targetUser.fullName,
+          username: targetUser.username,
+          periodId: this.currentPeriodId,
+          taskCode: key
+        }, (filePct) => {
+          const overall = ((i + filePct / 100) / files.length) * 95;
+          this.setUploadProgress(safeKey, overall, true);
+        });
+        if (ev.driveUrl) driveCount++;
+        e.evidences.push(ev);
+      }
+
+      this.setUploadProgress(safeKey, 98, true);
+      const rowLocked = this.isRowLockedForCurrentUser(e);
+      const listEl = document.getElementById(`ev-list-${safeKey}`);
+      if (listEl) listEl.innerHTML = this.renderEvChips(key, e.evidences, rowLocked);
+      this.markEdited(fileInput.closest("td"), key, "ev");
+      await this.persistKpiData(false);
+
+      this.setUploadProgress(safeKey, 100, true);
+      setTimeout(() => this.setUploadProgress(safeKey, 0, false), 1600);
+
+      window.App.toast(
+        driveCount > 0
+          ? `✅ Đã lưu & đẩy ${driveCount}/${files.length} file lên Drive!`
+          : "✅ Đã lưu minh chứng!",
+        "success"
+      );
+    } catch (err) {
+      this.setUploadProgress(safeKey, 0, false);
+      window.App.toast("❌ Lỗi upload minh chứng: " + (err.message || err), "error");
+    } finally {
+      fileInput.value = "";
     }
-    const rowLocked = this.isRowLockedForCurrentUser(e);
-    document.getElementById(`ev-list-${this.safeId(key)}`).innerHTML = this.renderEvChips(key, e.evidences, rowLocked);
-    this.markEdited(fileInput.closest("td"), key, "ev");
-    fileInput.value = "";
-    await this.persistKpiData(false);
-    window.App.toast(
-      driveCount > 0
-        ? `✅ Đã lưu & đẩy ${driveCount}/${files.length} file lên Drive!`
-        : "✅ Đã lưu minh chứng!",
-      "success"
-    );
   },
 
   async removeEv(key, idx) {
@@ -1285,16 +1366,30 @@ window.ModalKPI = {
 
   async savePeriodKPI() {
     if (!this.isAdminUser() && this.isPeriodLockedForUser) {
-      return window.App.toast("Kỳ này đã bị Admin khóa!", "error");
+      return window.App.toast("🔒 Kỳ này đã bị Admin khóa!", "error");
     }
     if (this._autoSaveTimer) {
       clearTimeout(this._autoSaveTimer);
       this._autoSaveTimer = null;
     }
-    if (this.isAdminUser()) {
-      await this.updateAdminHints(false);
+
+    const topBtn = document.getElementById("btn-kpi-save-top");
+    const botBtn = document.getElementById("btn-kpi-save-bottom");
+    if (topBtn) topBtn.innerText = "⏳ Đang lưu...";
+    if (botBtn) botBtn.innerText = "⏳ Đang lưu...";
+    this.setAutoSaveLabel("⏳ Đang lưu KPI...");
+
+    try {
+      if (this.isAdminUser()) {
+        await this.updateAdminHints(false);
+      }
+      await this.persistKpiData(true);
+    } catch (err) {
+      if (topBtn) topBtn.innerText = "💾 Lưu KPI";
+      if (botBtn) botBtn.innerText = "💾 Lưu toàn bộ KPI";
+      this.setAutoSaveLabel("⚠️ Lỗi lưu");
+      window.App.toast("❌ Lỗi khi lưu KPI: " + (err.message || err), "error");
     }
-    await this.persistKpiData(true);
   },
 
   safeId(str) { return String(str).replace(/[^a-zA-Z0-9_-]/g, "_"); },
