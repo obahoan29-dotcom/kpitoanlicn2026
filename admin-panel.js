@@ -129,24 +129,24 @@ window.AdminPanel = {
     const guideDocsRows = (window.APP_CONFIG.GUIDE_PDFS || []).map(g => {
       const saved = guidePdfsMap[g.id] || {};
       const hasDrive = Boolean(saved.driveUrl || g.driveUrl);
-      const hasLocal = Boolean(saved.localVaultId);
+      const hasInline = Boolean(saved.inlineDataUrl || saved.localVaultId);
       const stBadge = hasDrive
         ? `<span class="pill pill-open">✅ Đã lên Drive (${this.esc((saved.fileName || "Link").slice(0, 14))})</span>`
-        : hasLocal
-          ? `<span class="pill pill-open">📄 Đã nạp (${this.esc((saved.fileName || "").slice(0, 14))})</span>`
+        : hasInline
+          ? `<span class="pill pill-open">📄 Đã đồng bộ (${this.esc((saved.fileName || "").slice(0, 14))})</span>`
           : `<span class="pill">⏳ Chờ file / Drive</span>`;
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed #cbd5e1;flex-wrap:wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed #64748b;flex-wrap:wrap">
           <div style="flex:1;min-width:190px;font-size:0.82rem">
             <div><b>${this.esc(g.title)}</b></div>
             <div style="margin-top:2px">${stBadge}</div>
           </div>
           <div class="btn-group">
-            <label class="btn btn-glass-blue btn-xs btn-file" title="Upload Word, PDF, Ảnh, Video -> tự đẩy lên Google Drive (tai_lieu_tham_khao)">
+            <label class="btn btn-glass-blue btn-xs btn-file" title="Upload Word, PDF, Ảnh, Video -> tự đẩy lên Google Drive (tai_lieu_tham_khao) + Supabase">
               📤 Upload File
               <input type="file" accept=".pdf,.doc,.docx,image/*,video/*" hidden onchange="AdminPanel.uploadStandardGuidePdf(this, '${g.id}')" />
             </label>
-            <button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.setGuideDriveLink('${g.id}', '${this.esc(g.title)}')">🔗 Link Drive</button>
+            <button type="button" class="btn btn-glass-amber btn-xs" onclick="AdminPanel.setGuideDriveLink('${g.id}', '${this.esc(g.title)}')">🔗 Link Drive</button>
             <button type="button" class="btn btn-glass-violet btn-xs" onclick="PdfGuideViewer.openDocument('${g.id}', 'fullscreen')">👁️ Xem</button>
           </div>
         </div>`;
@@ -202,16 +202,16 @@ window.AdminPanel = {
               📤 Upload File HD
               <input type="file" accept=".pdf,.doc,.docx,image/*,video/*" hidden onchange="AdminPanel.uploadUserGuidePdf(this, '${u.id}')" />
             </label>
-            ${uGuide && (uGuide.localVaultId || uGuide.driveUrl)
+            ${uGuide && (uGuide.localVaultId || uGuide.inlineDataUrl || uGuide.driveUrl)
               ? `<button type="button" class="btn btn-glass-violet btn-xs" title="Xem ${this.esc(uGuide.fileName || "Tài liệu")}" onclick="AdminPanel.previewUserGuidePdf('${u.id}')">👁️</button>`
               : ""}
-            ${uGuide?.driveUrl ? `<a class="btn btn-outline btn-xs" href="${this.esc(uGuide.driveUrl)}" target="_blank" title="Mở file trên Google Drive" style="text-decoration:none">☁️</a>` : ""}
+            ${uGuide?.driveUrl ? `<a class="btn btn-glass-cyan btn-xs" href="${this.esc(uGuide.driveUrl)}" target="_blank" title="Mở file trên Google Drive" style="text-decoration:none">☁️</a>` : ""}
           </div>
           ${uGuide?.fileName ? `<div class="muted" style="font-size:0.72rem;margin-top:2px">${this.esc(uGuide.fileName.slice(0, 22))}</div>` : ""}
         </td>`;
 
       const deleteCell = isRootAdmin
-        ? `<td class="text-center"><span class="pill">Mặc định</span></td>`
+        ? `<td class="text-center"><span class="pill pill-open">Mặc định</span></td>`
         : `<td class="text-center"><button type="button" class="btn btn-danger btn-xs" onclick="AdminPanel.requestDeleteUser('${u.id}','${this.esc(u.fullName)}','${this.esc(u.username)}')">🗑️ Xóa</button></td>`;
 
       return `
@@ -231,7 +231,7 @@ window.AdminPanel = {
           ${guideCell}
           <td>
             <div class="btn-group">
-              ${isSupreme ? `<button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.resetToDefault('${u.id}','${u.username}')">🔄 Reset</button>` : ""}
+              ${isSupreme ? `<button type="button" class="btn btn-glass-cyan btn-xs" onclick="AdminPanel.resetToDefault('${u.id}','${u.username}')">🔄 Reset</button>` : ""}
               <button type="button" class="btn btn-warning btn-xs" onclick="AdminPanel.resetPassword('${u.id}','${u.username}')">🔑 Cấp MK</button>
             </div>
           </td>
@@ -242,35 +242,35 @@ window.AdminPanel = {
     const periodLockRows = window.APP_CONFIG.PERIODS.map(p => {
       const locked = Boolean(locks[p.id]);
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px dashed #cbd5e1;gap:6px;flex-wrap:wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px dashed #64748b;gap:6px;flex-wrap:wrap">
           <div style="font-size:0.82rem;flex:1;min-width:140px">
             <div><b>${p.quarter}:</b> <span class="pill ${locked ? "pill-locked" : "pill-open"}">${locked ? "🔒 Đã khóa" : "🔓 Đang mở"}</span></div>
           </div>
-          <button class="btn btn-xs ${locked ? "btn-success" : "btn-outline"}" onclick="AdminPanel.toggleLock('${p.id}', ${!locked})">
+          <button class="btn btn-xs ${locked ? "btn-success" : "btn-glass-amber"}" onclick="AdminPanel.toggleLock('${p.id}', ${!locked})">
             ${locked ? "🔓 Mở khóa kỳ" : "🔒 Khóa kỳ"}
           </button>
         </div>`;
     }).join("");
 
     const gasBlockHtml = isSupreme
-      ? `<div style="margin-bottom:8px;padding:7px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:7px">
-           <label style="font-size:0.8rem;font-weight:700;color:#1e3a8a;display:block;margin-bottom:3px">🌐 Đường dẫn GAS Web App (Kết nối Google Drive):</label>
+      ? `<div class="adm-subbox-blue" style="margin-bottom:8px">
+           <label style="font-size:0.8rem;font-weight:700;display:block;margin-bottom:3px">🌐 Đường dẫn GAS Web App (Kết nối Google Drive):</label>
            <div style="display:flex;gap:5px;flex-wrap:wrap">
              <input type="url" id="adm-gas-url-inp" value="${this.esc(gasUrl)}" placeholder="https://script.google.com/macros/s/.../exec" style="flex:1;min-width:180px;padding:4px 7px;font-size:0.8rem" />
              <button type="button" class="btn btn-primary btn-xs" onclick="AdminPanel.saveGasUrl()">💾 Lưu GAS</button>
              <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.testGasConnection()">🔌 Kiểm tra GAS</button>
              <button type="button" class="btn btn-glass-amber btn-xs" onclick="AdminPanel.backupToDrive()">☁️ Sao lưu JSON</button>
            </div>
-           <div id="adm-gas-status" class="muted" style="font-size:0.76rem;margin-top:4px">
+           <div id="adm-gas-status" style="font-size:0.76rem;margin-top:4px;opacity:0.9">
              Đích lưu Admin: <code>du_lieu_kpi_ykb_tu122026\\tai_lieu_tham_khao</code> | GV: <code>minh_chung_ykb122026\\&lt;Tên GV&gt;</code>
            </div>
          </div>`
-      : `<div style="margin-bottom:8px;padding:7px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:7px;font-size:0.82rem;color:#065f46">
+      : `<div class="adm-subbox-green" style="margin-bottom:8px;font-size:0.82rem">
            ☁️ Tài liệu hướng dẫn được tự động đồng bộ lên máy chủ lưu trữ của nhà trường.
          </div>`;
 
     document.getElementById("admin-panel-container").innerHTML = `
-      <div class="admin-card" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;background:${cloudOn ? "#ecfdf5" : "#fffbeb"}">
+      <div class="adm-cloud-bar ${cloudOn ? "" : "is-warn"}">
         <div style="font-size:0.88rem">${cloudBannerText}</div>
         ${isSupreme ? `
           <div class="btn-group">
@@ -307,31 +307,31 @@ window.AdminPanel = {
 
         <div class="admin-card">
           <h3>🖼️ Đổi Banner Top, Ảnh Bìa &amp; 4 Quý KPI</h3>
-          <div style="margin-bottom:7px;padding:7px;background:#eff6ff;border-radius:7px;font-size:0.82rem">
+          <div class="adm-subbox-blue" style="margin-bottom:7px;font-size:0.82rem">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
               <b>Banner Top:</b>
-              ${bannerPreviewUrl ? `<img src="${this.esc(bannerPreviewUrl)}" alt="Banner" style="height:26px;width:72px;object-fit:cover;border-radius:4px;border:1px solid #93c5fd" />` : `<span class="muted">Mặc định</span>`}
+              ${bannerPreviewUrl ? `<img src="${this.esc(bannerPreviewUrl)}" alt="Banner" style="height:26px;width:72px;object-fit:cover;border-radius:4px;border:1px solid #93c5fd" />` : `<span style="opacity:0.85">Mặc định</span>`}
             </div>
             <div class="btn-group" style="margin-top:4px">
               <label class="btn btn-primary btn-xs btn-file">📤 Upload <input type="file" accept="image/*" hidden onchange="AdminPanel.uploadVisual(this, 'topBannerUrl', 1600)" /></label>
-              <button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.setVisualUrlPrompt('topBannerUrl', 'Banner Top')">🔗 Link URL</button>
-              <button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.resetVisual('topBannerUrl')">Mặc định</button>
+              <button type="button" class="btn btn-glass-violet btn-xs" onclick="AdminPanel.setVisualUrlPrompt('topBannerUrl', 'Banner Top')">🔗 Link URL</button>
+              <button type="button" class="btn btn-glass-slate btn-xs" onclick="AdminPanel.resetVisual('topBannerUrl')">Mặc định</button>
             </div>
           </div>
-          <div style="margin-bottom:8px;padding:7px;background:#ecfdf5;border-radius:7px;font-size:0.82rem">
+          <div class="adm-subbox-green" style="margin-bottom:8px;font-size:0.82rem">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
               <b>Ảnh Bìa Trường:</b>
-              ${coverPreviewUrl ? `<img src="${this.esc(coverPreviewUrl)}" alt="Ảnh bìa" style="height:26px;width:72px;object-fit:cover;border-radius:4px;border:1px solid #6ee7b7" />` : `<span class="muted">Mặc định</span>`}
+              ${coverPreviewUrl ? `<img src="${this.esc(coverPreviewUrl)}" alt="Ảnh bìa" style="height:26px;width:72px;object-fit:cover;border-radius:4px;border:1px solid #6ee7b7" />` : `<span style="opacity:0.85">Mặc định</span>`}
             </div>
             <div class="btn-group" style="margin-top:4px">
               <label class="btn btn-success btn-xs btn-file">📤 Upload <input type="file" accept="image/*" hidden onchange="AdminPanel.uploadVisual(this, 'coverPhotoUrl', 1400)" /></label>
-              <button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.setVisualUrlPrompt('coverPhotoUrl', 'Ảnh Bìa Trường')">🔗 Link URL</button>
-              <button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.resetVisual('coverPhotoUrl')">Mặc định</button>
+              <button type="button" class="btn btn-glass-violet btn-xs" onclick="AdminPanel.setVisualUrlPrompt('coverPhotoUrl', 'Ảnh Bìa Trường')">🔗 Link URL</button>
+              <button type="button" class="btn btn-glass-slate btn-xs" onclick="AdminPanel.resetVisual('coverPhotoUrl')">Mặc định</button>
             </div>
           </div>
           <div class="btn-group" style="margin-bottom:6px">
             <button class="btn btn-success btn-xs" onclick="AdminPanel.openAddUserModal()">➕ Thêm GV</button>
-            ${isSupreme ? `<button class="btn btn-outline btn-xs" onclick="AdminPanel.toggleShowPasswords()">${this.showPasswords ? "🙈 Ẩn MK" : "👁️ Hiện MK"}</button>` : ""}
+            ${isSupreme ? `<button class="btn btn-glass-cyan btn-xs" onclick="AdminPanel.toggleShowPasswords()">${this.showPasswords ? "🙈 Ẩn MK" : "👁️ Hiện MK"}</button>` : ""}
             <label class="btn btn-accent btn-xs btn-file">📊 Excel <input type="file" accept=".xlsx,.xls,.csv" hidden onchange="AdminPanel.importUsersExcel(this)" /></label>
             <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.unlockAllPeriods()">🔓 Mở 4 Quý</button>
           </div>
@@ -365,6 +365,34 @@ window.AdminPanel = {
       </div>`;
 
     this.bindForms();
+  },
+
+  async downloadSchoolBackup() {
+    try {
+      window.App.toast("⏳ Đang đóng gói file Backup Toàn trường (.zip)...", "");
+      await window.DataService.exportSchoolBackupZip();
+    } catch (err) {
+      window.App.toast("❌ Lỗi xuất Backup: " + (err.message || err), "error");
+    }
+  },
+
+  async restoreSchoolBackup(inp) {
+    const file = inp.files?.[0];
+    if (!file) return;
+    if (!confirm("⚠️ Khôi phục Backup Toàn trường sẽ nạp lại toàn bộ danh sách GV, đầu việc, điểm KPI, ảnh bìa và đồng bộ lên Supabase. Tiếp tục?")) {
+      inp.value = "";
+      return;
+    }
+    try {
+      window.App.toast("⏳ Đang khôi phục toàn trường & đồng bộ Supabase...", "");
+      await window.DataService.importSchoolBackupFile(file);
+      window.App.toast("✅ Đã khôi phục 100% dữ liệu toàn trường!", "success");
+      setTimeout(() => location.reload(), 600);
+    } catch (err) {
+      window.App.toast("❌ Lỗi khôi phục: " + (err.message || err), "error");
+    } finally {
+      inp.value = "";
+    }
   },
 
   async pushToSupabase() {
@@ -404,11 +432,11 @@ window.AdminPanel = {
       if (statusEl) statusEl.innerHTML = "⏳ Đang kiểm tra kết nối Google Apps Script...";
       const res = await window.StorageDual.pingGas();
       if (statusEl) {
-        statusEl.innerHTML = `✅ Kết nối thành công! <a href="${this.esc(res.referenceUrl)}" target="_blank">Mở tai_lieu_tham_khao</a> • <a href="${this.esc(res.evidenceUrl)}" target="_blank">Mở minh_chung_ykb122026</a>`;
+        statusEl.innerHTML = `✅ Kết nối thành công! <a href="${this.esc(res.referenceUrl)}" target="_blank" style="color:#60a5fa">Mở tai_lieu_tham_khao</a> • <a href="${this.esc(res.evidenceUrl)}" target="_blank" style="color:#34d399">Mở minh_chung_ykb122026</a>`;
       }
       window.App.toast("✅ Kết nối GAS Google Drive thành công!", "success");
     } catch (err) {
-      if (statusEl) statusEl.innerHTML = `<span style="color:#dc2626">❌ Lỗi kết nối GAS: ${this.esc(err.message)}</span>`;
+      if (statusEl) statusEl.innerHTML = `<span style="color:#f87171">❌ Lỗi kết nối GAS: ${this.esc(err.message)}</span>`;
       window.App.toast("❌ Không kết nối được GAS: " + err.message, "error");
     }
   },
@@ -437,7 +465,7 @@ window.AdminPanel = {
     const url = prompt(`Dán đường dẫn Google Drive của tài liệu:\n"${title}"`, cur);
     if (url === null) return;
     await window.DataService.saveGuidePdfMeta(guideId, { driveUrl: url.trim() });
-    window.App.toast("Đã lưu đường dẫn Google Drive!", "success");
+    window.App.toast("✅ Đã lưu đường dẫn Google Drive!", "success");
     this.render();
   },
 
@@ -586,7 +614,7 @@ window.AdminPanel = {
     const pw = String(newPw || "").trim();
     if (!pw) return this.render();
     await window.DataService.updateUser(userId, { passwordHash: pw });
-    window.App.toast("Đã cập nhật mật khẩu!", "success");
+    window.App.toast("✅ Đã cập nhật mật khẩu!", "success");
   },
 
   async renameDept(deptId, rawName) {
@@ -710,8 +738,6 @@ window.AdminPanel = {
       if (fieldKey === "coverPhotoUrl") {
         window.App.coverVisible = true;
         document.getElementById("portal-cover-box")?.classList.remove("hidden");
-        const toggleBtn = document.getElementById("btn-toggle-cover");
-        if (toggleBtn) toggleBtn.innerText = "🔽 Ẩn ảnh bìa trường";
       }
 
       await window.App.applyVisuals();
@@ -741,8 +767,6 @@ window.AdminPanel = {
     if (fieldKey === "coverPhotoUrl") {
       window.App.coverVisible = true;
       document.getElementById("portal-cover-box")?.classList.remove("hidden");
-      const toggleBtn = document.getElementById("btn-toggle-cover");
-      if (toggleBtn) toggleBtn.innerText = "🔽 Ẩn ảnh bìa trường";
     }
     await window.App.applyVisuals();
     await this.render();
