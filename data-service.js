@@ -441,7 +441,7 @@ window.DataService = {
     try {
       localStorage.setItem("YKB_KPI_DB_V3", JSON.stringify(payloadToStore));
     } catch (err) {
-      console.warn("Lỗi ghi localStorage (có thể đầy 5MB):", err);
+      console.warn("Lỗi ghi localStorage:", err);
     }
   },
 
@@ -518,12 +518,8 @@ window.DataService = {
     db.users[idx] = updated;
     this.saveLocalDB(db);
 
-    if (window.App?.currentUser?.id === userId) {
-      window.App.currentUser = { ...updated };
-    }
-    if (window.App?.targetUser?.id === userId) {
-      window.App.targetUser = { ...updated };
-    }
+    if (window.App?.currentUser?.id === userId) window.App.currentUser = { ...updated };
+    if (window.App?.targetUser?.id === userId) window.App.targetUser = { ...updated };
 
     if (this.cloudReady && this.supabase) {
       const { error } = await this.supabase.from("kpi_users").upsert(this.userToRow(updated));
@@ -670,9 +666,7 @@ window.DataService = {
     return await this.updateUser(userId, { passwordHash: newPassword, mustChangePassword: false });
   },
 
-  async getUsers() {
-    return this.getLocalDB().users || [];
-  },
+  async getUsers() { return this.getLocalDB().users || []; },
 
   async getDepartments() {
     const list = this.getLocalDB().departments || window.APP_CONFIG.DEPARTMENTS;
@@ -826,6 +820,310 @@ window.DataService = {
     this._syncSettingsRow();
   },
 
+  /* =========================================================
+     BACKUP & KHÔI PHỤC 1 PHÁT ĂN NGAY (.ZIP GỒM JSON + MINH CHỨNG)
+  ========================================================= */
+  _dataUrlToUint8(dataUrl) {
+    const base64 = String(dataUrl || "").split(",")[1] || "";
+    const bin = atob(base64);
+    const arr = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+    return arr;
+  },
+
+  _blobToDataUrl(blob) {
+    return new Promise((resolve, reject) => {
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = reject;
+      r.readAsDataURL(blob);
+    });
+  },
+
+  async exportUserBackupZip(userId) {
+    const db = this.getLocalDB();
+    const user = (db.users || []).find(u => u.id === userId);
+    if (!user) throw new Error("Không tìm thấy hồ sơ giáo viên!");
+
+    const kpiSubmissions = {};
+    const commonCriteria = {};
+    Object.entries(db.kpiSubmissions || {}).forEach(([k, v]) => {
+      if (k.startsWith(userId + "__")) kpiSubmissions[k] = v;
+    });
+    Object.entries(db.commonCriteria || {}).forEach(([k, v]) => {
+      if (k.startsWith(userId + "__")) commonCriteria[k] = v;
+    });
+
+    const vaultManifest = {};
+    const vaultBlobs = [];
+    if (window.LocalVault) {
+      for (const kpiObj of Object.values(kpiSubmissions)) {
+        for (const entry of Object.values(kpiObj?.entries || {})) {
+          for (const ev of (entry?.evidences || [])) {
+            if (ev?.localVaultId && !vaultManifest[ev.localVaultId]) {
+              const rec = await window.LocalVault.getFile(ev.localVaultId);
+              if (rec?.dataUrl) {
+                const safeName = String(ev.name || rec.name || "file").replace(/[\\/:*?"<>|]/g, "_");
+                const zipPath = `minh_chung/${ev.localVaultId}__${safeName}`;
+                vaultManifest[ev.localVaultId] = {
+                  id: ev.localVaultId,
+                  name: rec.name || ev.name,
+                  type: rec.type || ev.mimeType || "application/octet-stream",
+                  zipPath
+                };
+                vaultBlobs.push({ zipPath, dataUrl: rec.dataUrl });
+              }
+            }
+          }
+        }
+      }
+    }
+
+    const payload = {
+      backup_meta: {
+        scope: "user",
+        version: "2.0",
+        userId: user.id,
+        username: user.username,
+        fullName: user.fullName,
+        exportedAt: new Date().toISOString()
+      },
+      profile: {
+        fullName: user.fullName,
+        jobTitle: user.jobTitle,
+        birthYear: user.birthYear,
+        degree: user.degree,
+        hsl: user.hsl,
+        emulation: user.emulation,
+        assignmentNote: user.assignmentNote
+      },
+      tasks: (db.tasksByUser || {})[userId] || [],
+      kpiSubmissions,
+      commonCriteria,
+      yearlyRemarks: (db.yearlyRemarks || {})[userId] || {},
+      vaultManifest
+    };
+
+    const dateTag = new Date().toISOString().slice(0, 10);
+    if (typeof window.JSZip !== "undefined") {
+      const zip = new window.JSZip();
+      zip.file("backup_ca_nhan.json", JSON.stringify(payload, null, 2));
+      for (const vf of vaultBlobs) {
+        zip.file(vf.zipPath, this._dataUrlToUint8(vf.dataUrl));
+      }
+      const blob = await zip.generateAsync({ type: "blob" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `Backup_KPI_${user.username}_${dateTag}.zip`;
+      a.click();
+      window.App?.toast(`✅ Đã tải Backup (${vaultBlobs.length} minh chứng đính kèm)!`, "success");
+    } else {
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `Backup_KPI_${user.username}_${dateTag}.json`;
+      a.click();
+      window.App?.toast("✅ Đã tải Backup JSON cá nhân!", "success");
+    }
+  },
+
+  async importUserBackupFile(file, expectedUser) {
+    let payload = null;
+    let zip = null;
+    const isZip = /\.zip$/i.test(file.name);
+
+    if (isZip) {
+      if (typeof window.JSZip === "undefined") throw new Error("Chưa tải được thư viện giải nén ZIP!");
+      zip = await window.JSZip.loadAsync(file);
+      const jsonFile = zip.file("backup_ca_nhan.json") || zip.file(/\.json$/i)[0];
+      if (!jsonFile) throw new Error("File ZIP không chứa dữ liệu backup_ca_nhan.json!");
+      payload = JSON.parse(await jsonFile.async("string"));
+    } else {
+      payload = JSON.parse(await file.text());
+    }
+
+    if (!payload?.backup_meta || payload.backup_meta.scope !== "user") {
+      throw new Error("Đây không phải file Backup cá nhân (30–70) hợp lệ!");
+    }
+
+    const meta = payload.backup_meta;
+    if (meta.username && expectedUser.username && meta.username !== expectedUser.username) {
+      if (!confirm(`⚠️ File backup này của [${meta.fullName} (${meta.username})]. Bạn có chắc muốn nạp dữ liệu vào hồ sơ [${expectedUser.fullName}] không?`)) {
+        return false;
+      }
+    }
+
+    // Khôi phục lại toàn bộ file minh chứng từ ZIP vào LocalVault
+    if (zip && window.LocalVault && payload.vaultManifest) {
+      for (const item of Object.values(payload.vaultManifest)) {
+        const zEntry = zip.file(item.zipPath);
+        if (zEntry) {
+          const ab = await zEntry.async("blob");
+          const typedBlob = new Blob([ab], { type: item.type || "application/octet-stream" });
+          const dataUrl = await this._blobToDataUrl(typedBlob);
+          await window.LocalVault.putRecord({
+            id: item.id,
+            name: item.name,
+            type: item.type,
+            dataUrl,
+            createdAt: new Date().toISOString()
+          });
+        }
+      }
+    }
+
+    const db = this.getLocalDB();
+    const targetId = expectedUser.id;
+
+    // Cập nhật thông tin lý lịch cá nhân
+    if (payload.profile) {
+      await this.updateUser(targetId, {
+        birthYear: payload.profile.birthYear ?? expectedUser.birthYear,
+        degree: payload.profile.degree ?? expectedUser.degree,
+        hsl: payload.profile.hsl ?? expectedUser.hsl,
+        emulation: payload.profile.emulation ?? expectedUser.emulation,
+        assignmentNote: payload.profile.assignmentNote ?? expectedUser.assignmentNote
+      });
+    }
+
+    // Khôi phục danh mục đầu việc
+    if (Array.isArray(payload.tasks)) {
+      await this.saveUserTasks(targetId, payload.tasks);
+    }
+
+    // Khôi phục điểm KPI 70đ (tự map sang targetId)
+    db.kpiSubmissions = db.kpiSubmissions || {};
+    for (const [oldKey, val] of Object.entries(payload.kpiSubmissions || {})) {
+      const periodId = oldKey.split("__").slice(1).join("__");
+      if (periodId) await this.savePeriodKPI(targetId, periodId, val);
+    }
+
+    // Khôi phục Tiêu chí chung 30đ
+    db.commonCriteria = db.commonCriteria || {};
+    for (const [oldKey, val] of Object.entries(payload.commonCriteria || {})) {
+      const periodId = oldKey.split("__").slice(1).join("__");
+      if (periodId) await this.saveCommonCriteria(targetId, periodId, val);
+    }
+
+    // Khôi phục Nhận xét cuối năm
+    if (payload.yearlyRemarks) {
+      await this.saveYearlyRemarks(targetId, payload.yearlyRemarks);
+    }
+
+    return true;
+  },
+
+  async exportSchoolBackupZip() {
+    await this.getSettings();
+    const db = this.getLocalDB();
+    const vaultManifest = {};
+    const vaultBlobs = [];
+
+    const collectVaultId = async (id, fallbackName = "file", fallbackMime = "application/octet-stream") => {
+      if (!id || vaultManifest[id] || !window.LocalVault) return;
+      const rec = await window.LocalVault.getFile(id);
+      if (rec?.dataUrl) {
+        const safeName = String(rec.name || fallbackName).replace(/[\\/:*?"<>|]/g, "_");
+        const zipPath = `vault_files/${id}__${safeName}`;
+        vaultManifest[id] = { id, name: rec.name || fallbackName, type: rec.type || fallbackMime, zipPath };
+        vaultBlobs.push({ zipPath, dataUrl: rec.dataUrl });
+      }
+    };
+
+    for (const kpiObj of Object.values(db.kpiSubmissions || {})) {
+      for (const entry of Object.values(kpiObj?.entries || {})) {
+        for (const ev of (entry?.evidences || [])) {
+          await collectVaultId(ev?.localVaultId, ev?.name, ev?.mimeType);
+        }
+      }
+    }
+    for (const gMeta of Object.values(db.settings?.guidePdfs || {})) {
+      await collectVaultId(gMeta?.localVaultId, gMeta?.fileName, gMeta?.mimeType);
+    }
+    for (const u of (db.users || [])) {
+      await collectVaultId(u?.guidePdf?.localVaultId, u?.guidePdf?.fileName, u?.guidePdf?.mimeType);
+    }
+
+    const fullPayload = {
+      backup_meta: {
+        scope: "school",
+        version: "2.0",
+        school: window.APP_CONFIG.SCHOOL_NAME,
+        exportedAt: new Date().toISOString()
+      },
+      db,
+      vaultManifest
+    };
+
+    const dateTag = new Date().toISOString().slice(0, 10);
+    if (typeof window.JSZip !== "undefined") {
+      const zip = new window.JSZip();
+      zip.file("backup_toan_truong.json", JSON.stringify(fullPayload, null, 2));
+      for (const vf of vaultBlobs) {
+        zip.file(vf.zipPath, this._dataUrlToUint8(vf.dataUrl));
+      }
+      const blob = await zip.generateAsync({ type: "blob" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `Backup_KPI_ToanTruong_YKB_${dateTag}.zip`;
+      a.click();
+      window.App?.toast(`✅ Đã tải Backup Toàn trường (${vaultBlobs.length} tệp đính kèm)!`, "success");
+    } else {
+      await this.exportFullBackupJSON();
+    }
+  },
+
+  async importSchoolBackupFile(file) {
+    let rawObj = null;
+    let zip = null;
+    if (/\.zip$/i.test(file.name)) {
+      if (typeof window.JSZip === "undefined") throw new Error("Chưa tải được thư viện giải nén ZIP!");
+      zip = await window.JSZip.loadAsync(file);
+      const jf = zip.file("backup_toan_truong.json") || zip.file(/\.json$/i)[0];
+      if (!jf) throw new Error("File ZIP không có backup_toan_truong.json!");
+      rawObj = JSON.parse(await jf.async("string"));
+    } else {
+      rawObj = JSON.parse(await file.text());
+    }
+
+    const dbData = (rawObj?.backup_meta?.scope === "school" && rawObj.db) ? rawObj.db : rawObj;
+    if (!dbData?.users || !dbData?.tasksByUser) {
+      throw new Error("File không đúng định dạng Backup Toàn trường!");
+    }
+
+    if (zip && window.LocalVault && rawObj?.vaultManifest) {
+      for (const item of Object.values(rawObj.vaultManifest)) {
+        const zEntry = zip.file(item.zipPath);
+        if (zEntry) {
+          const ab = await zEntry.async("blob");
+          const dataUrl = await this._blobToDataUrl(new Blob([ab], { type: item.type || "application/octet-stream" }));
+          await window.LocalVault.putRecord({
+            id: item.id,
+            name: item.name,
+            type: item.type,
+            dataUrl,
+            createdAt: new Date().toISOString()
+          });
+        }
+      }
+    }
+
+    if (window.LocalVault && dbData.settings) {
+      if (String(dbData.settings.topBannerUrl || "").startsWith("data:")) {
+        await window.LocalVault.putVisual("__visual_topBannerUrl", dbData.settings.topBannerUrl).catch(() => {});
+      }
+      if (String(dbData.settings.coverPhotoUrl || "").startsWith("data:")) {
+        await window.LocalVault.putVisual("__visual_coverPhotoUrl", dbData.settings.coverPhotoUrl).catch(() => {});
+      }
+    }
+
+    this.saveLocalDB(dbData);
+    if (this.cloudReady && this.supabase) {
+      await this.pushLocalDbToCloud(false);
+    }
+    return true;
+  },
+
   async exportFullBackupJSON() {
     await this.getSettings();
     const payload = this.getLocalDB();
@@ -838,22 +1136,8 @@ window.DataService = {
   },
 
   async importFullBackupJSON(file) {
-    const data = JSON.parse(await file.text());
-    if (data.users && data.tasksByUser) {
-      if (window.LocalVault && data.settings) {
-        if (String(data.settings.topBannerUrl || "").startsWith("data:")) {
-          await window.LocalVault.putVisual("__visual_topBannerUrl", data.settings.topBannerUrl).catch(() => {});
-        }
-        if (String(data.settings.coverPhotoUrl || "").startsWith("data:")) {
-          await window.LocalVault.putVisual("__visual_coverPhotoUrl", data.settings.coverPhotoUrl).catch(() => {});
-        }
-      }
-      this.saveLocalDB(data);
-      if (this.cloudReady && this.supabase) {
-        await this.pushLocalDbToCloud(false);
-      }
-      window.App.toast("Đã khôi phục dữ liệu từ JSON!", "success");
-      location.reload();
-    }
+    await this.importSchoolBackupFile(file);
+    window.App.toast("✅ Đã khôi phục dữ liệu toàn trường!", "success");
+    location.reload();
   }
 };
