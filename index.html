@@ -12,6 +12,7 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
 <body>
@@ -122,6 +123,7 @@
           <h2 style="margin:2px 0 0;color:#1e3a8a;font-size:1.25rem">ĐIỀN TIÊU CHÍ CHUNG 30 - KPI CÔNG VIỆC 70</h2>
         </div>
         <div class="btn-group">
+          <button class="btn btn-glass-blue btn-xs" onclick="App.openProfileModal()">👤 Hồ sơ cá nhân</button>
           <button class="btn btn-outline btn-xs" onclick="App.openChangePw()">🔑 Đổi MK</button>
           <button class="btn btn-danger btn-xs" onclick="App.logoutToPortal()">🚪 Đăng xuất</button>
           <button type="button" class="btn btn-outline btn-xs btn-close-x" title="Đóng cửa sổ" onclick="App.closeChoiceModal()">✕</button>
@@ -178,8 +180,52 @@
       <div class="choice-footer-actions">
         <button class="btn btn-glass-cyan btn-sm" onclick="App.openSubModal('yearly-modal')">📊 Tổng hợp năm &amp; Xếp loại NĐ 233</button>
         <button id="choice-btn-admin" class="btn btn-glass-amber btn-sm hidden" onclick="App.openSubModal('admin-modal')">👑 Quản trị Tối cao</button>
-        <button class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openExportMenu()">📥 Xuất Word / Hàng loạt ZIP</button>
+        <button class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openExportMenu()">📥 Xuất Word (.docx) / Hàng loạt ZIP</button>
       </div>
+    </div>
+  </div>
+
+  <!-- MODAL HỒ SƠ CÁ NHÂN (ĐỂ ĐIỀN ĐỦ THÔNG TIN KHI XUẤT WORD) -->
+  <div id="profile-modal" class="modal-backdrop hidden" style="z-index:172">
+    <div class="modal-box" style="max-width:580px">
+      <div class="modal-header">
+        <div class="btn-group">
+          <button type="button" class="btn btn-outline btn-xs" onclick="App.closeModal('profile-modal')">⬅️ Back</button>
+          <h3 style="margin:0;color:#1e3a8a">👤 Hồ sơ cá nhân (Đồng bộ 6 biểu mẫu Word)</h3>
+        </div>
+        <button type="button" class="btn btn-outline btn-xs" onclick="App.closeModal('profile-modal')">✕</button>
+      </div>
+      <div id="prof-user-header" class="notice-amber" style="margin-top:10px;background:#eff6ff;border-color:#93c5fd;color:#1e3a8a"></div>
+      <form id="profile-form" class="form-stack">
+        <div class="form-2col">
+          <label>
+            <span>Năm sinh</span>
+            <input type="number" id="prof-birth-year" min="1950" max="2015" placeholder="VD: 1984" />
+          </label>
+          <label>
+            <span>Trình độ chuyên môn</span>
+            <input type="text" id="prof-degree" placeholder="VD: Tiến sĩ (TS) / Thạc sĩ / Đại học" />
+          </label>
+        </div>
+        <div class="form-2col">
+          <label>
+            <span>Hệ số lương (HSL)</span>
+            <input type="text" id="prof-hsl" placeholder="VD: 4,68 (PC chức vụ 0,15)" />
+          </label>
+          <label>
+            <span>Đăng ký thi đua</span>
+            <input type="text" id="prof-emulation" placeholder="VD: CSTĐ (Năm trước: LĐTT)" />
+          </label>
+        </div>
+        <label>
+          <span>Căn cứ phân công / Nhiệm vụ được phân công</span>
+          <textarea id="prof-assignment" rows="3" placeholder="VD: Dạy Toán các lớp 11A, 11C, 11E, 10P; chủ nhiệm 11A; bồi dưỡng HSG Toán lớp 11..."></textarea>
+        </label>
+        <div class="btn-group" style="justify-content:flex-end;margin-top:4px">
+          <button type="button" class="btn btn-outline btn-sm" onclick="App.closeModal('profile-modal')">Hủy</button>
+          <button type="submit" class="btn btn-success btn-sm">💾 Lưu Hồ sơ cá nhân</button>
+        </div>
+      </form>
     </div>
   </div>
 
@@ -285,11 +331,11 @@
               <th rowspan="2" data-col="13" style="width:92px;min-width:84px"><div class="col-num">[13]</div>Đóng góp KPI</th>
               <th rowspan="2" data-col="14" style="width:90px;min-width:82px"><div class="col-num">[14]</div>KPI tổng hợp</th>
               <th rowspan="2" data-col="15" style="width:160px;min-width:148px"><div class="col-num">[15]</div>Điểm đạt<div class="th-note">Tự / Tổ / HT</div></th>
-              <th colspan="2" data-col="16" style="width:250px"><div class="col-num">[16]</div>Minh chứng / nơi lưu</th>
+              <th colspan="2" data-col="16" style="width:310px"><div class="col-num">[16]</div>Minh chứng / nơi lưu</th>
             </tr>
             <tr>
-              <th data-col="16" style="width:96px;min-width:90px">Upload ảnh</th>
-              <th data-col="16" style="width:154px;min-width:140px">Nơi lưu ở đâu</th>
+              <th data-col="16" style="width:155px;min-width:135px">Upload minh chứng (ảnh, file pdf, word, video)</th>
+              <th data-col="16" style="width:155px;min-width:140px">Nơi lưu ở đâu</th>
             </tr>
           </thead>
           <tbody id="kpi-14-tbody"></tbody>
@@ -485,33 +531,29 @@
     </div>
   </div>
 
-  <!-- MODAL XUẤT KẾT QUẢ WORD & HÀNG LOẠT ZIP -->
+  <!-- MODAL XUẤT KẾT QUẢ WORD (.DOCX) & HÀNG LOẠT ZIP -->
   <div id="export-forms-modal" class="modal-backdrop hidden" style="z-index:165" onclick="if(event.target===this)App.closeModal('export-forms-modal')">
     <div class="modal-box" style="max-width:660px">
       <div class="modal-header">
         <div class="btn-group">
           <button class="btn btn-outline btn-xs" onclick="App.closeModal('export-forms-modal')">⬅️ Back</button>
-          <h3 style="margin:0;color:#1e3a8a">📥 Xuất Kết Quả Biểu Mẫu Word &amp; Hàng Loạt ZIP</h3>
+          <h3 style="margin:0;color:#1e3a8a">📥 Xuất Kết Quả Biểu Mẫu Word (.docx) &amp; Hàng Loạt ZIP</h3>
         </div>
         <button class="btn btn-outline btn-xs" onclick="App.closeModal('export-forms-modal')">✕</button>
       </div>
       <div class="export-list">
-        <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm1_BM02()">📄 <b>so 1_Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao.doc</b></button>
-        <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm2_BM03()">📄 <b>so 2_Bieu_mau_03_Bang_theo_doi_tinh_diem_ket_qua_quy.doc</b></button>
-        <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm3_BM07()">📄 <b>so 3_Bieu_mau_07_Bang_cham_chi_tiet_tieu_chi_chung.doc</b></button>
-        <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm4_BM04()">📄 <b>so 4_Bieu_mau_04_Bang_theo_doi_diem_cac_ky_va_tong_hop_nam.doc</b></button>
-        <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm5_BM01()">📄 <b>so 5_Bieu_mau_01_Phieu_tong_hop_diem_danh_gia_vien_chuc.doc</b></button>
-        <button class="btn btn-accent export-item-btn" onclick="ExportWordND233.exportCurrentUser()">🌟 <b>so 6_Phieu_xep_loai_chat_luong_vien_chuc_ND233.doc</b></button>
+        <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm1_BM02()">📄 <b>so 1_Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao.docx</b></button>
+        <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm2_BM03()">📄 <b>so 2_Bieu_mau_03_Bang_theo_doi_tinh_diem_ket_qua_quy.docx</b></button>
+        <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm3_BM07()">📄 <b>so 3_Bieu_mau_07_Bang_cham_chi_tiet_tieu_chi_chung.docx</b></button>
+        <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm4_BM04()">📄 <b>so 4_Bieu_mau_04_Bang_theo_doi_diem_cac_ky_va_tong_hop_nam.docx</b></button>
+        <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm5_BM01()">📄 <b>so 5_Bieu_mau_01_Phieu_tong_hop_diem_danh_gia_vien_chuc.docx</b></button>
+        <button class="btn btn-accent export-item-btn" onclick="ExportWordND233.exportCurrentUser()">🌟 <b>so 6_Phieu_xep_loai_chat_luong_vien_chuc_ND233.docx</b></button>
         <div class="notice-amber" style="margin-top:6px">
-          <b>📦 Xuất hàng loạt cuối kỳ (1 cú bấm tạo file .ZIP chứa đủ hồ sơ Word của từng thành viên):</b>
+          <b>📦 Xuất hàng loạt cuối kỳ (1 cú bấm tạo file .ZIP chứa đủ 6 hồ sơ Word .docx của từng thành viên):</b>
           <div class="btn-group" style="margin-top:6px">
             <button id="btn-batch-zip-dept" class="btn btn-glass-emerald btn-sm" onclick="ExportWordND233.exportBatchZip('dept')">📦 Xuất ZIP cả Tổ hiện tại</button>
             <button id="btn-batch-zip-school" class="btn btn-glass-blue btn-sm" onclick="ExportWordND233.exportBatchZip('school')">🏫 Xuất ZIP Toàn trường</button>
           </div>
-        </div>
-        <div class="btn-group" style="margin-top:6px">
-          <button class="btn btn-primary btn-sm" onclick="ExportWordND233.printND233()">🖨️ In / Lưu PDF Phiếu NĐ 233</button>
-          <button class="btn btn-success btn-sm" onclick="ExportWordND233.exportSchoolExcel()">📊 Xuất Excel Danh sách</button>
         </div>
       </div>
     </div>
