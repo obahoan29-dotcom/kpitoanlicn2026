@@ -98,6 +98,7 @@ window.AdminPanel = {
     const guidePdfsMap = settings.guidePdfs || {};
     const gasUrl = settings.gasDriveWebhookUrl || window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL || "";
     const isSupreme = window.App.currentUser.isSupremeAdmin || window.App.currentUser.permissionLabel === "Tối cao" || window.App.currentUser.username === "admin";
+    const cloudOn = window.DataService.cloudReady;
 
     const deptRows = depts.map((d, i) => `
       <tr>
@@ -242,6 +243,18 @@ window.AdminPanel = {
     }).join("");
 
     document.getElementById("admin-panel-container").innerHTML = `
+      <div class="admin-card" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;background:${cloudOn ? "#ecfdf5" : "#fffbeb"}">
+        <div style="font-size:0.88rem">
+          ${cloudOn
+            ? `🟢 <b>Cloud Supabase ĐANG BẬT:</b> <code>${this.esc(window.APP_CONFIG.SUPABASE_URL)}</code> — 80+ giáo viên dùng chung 1 dữ liệu.`
+            : `⚠️ <b>Chưa kết nối được bảng Supabase:</b> Hãy chạy file <code>schema.sql</code> trong SQL Editor của Supabase rồi bấm nút Đẩy dữ liệu.`}
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-glass-blue btn-xs" onclick="AdminPanel.pushToSupabase()">☁️ Đẩy toàn bộ dữ liệu máy lên Supabase</button>
+          <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.pullFromSupabase()">🔄 Tải mới từ Supabase</button>
+        </div>
+      </div>
+
       <div class="admin-grid">
         <div class="admin-card">
           <h3>🏫 Quản lý Tổ (Thêm, Sửa, Khóa &amp; Xóa tổ)</h3>
@@ -328,10 +341,33 @@ window.AdminPanel = {
     this.bindForms();
   },
 
+  async pushToSupabase() {
+    if (!confirm("Xác nhận đẩy toàn bộ dữ liệu trên máy hiện tại (Tổ, Giáo viên, Công việc, Điểm KPI, Gợi ý) lên Supabase?")) return;
+    try {
+      await window.DataService.pushLocalDbToCloud(true);
+      await this.render();
+      await window.App.renderPortalDepts();
+    } catch (err) {
+      window.App.toast("❌ Lỗi đẩy Supabase: " + err.message + " (Hãy chạy schema.sql trong SQL Editor)", "error");
+    }
+  },
+
+  async pullFromSupabase() {
+    try {
+      await window.DataService.pullCloudToLocalDb(true);
+      await this.render();
+      await window.App.applyVisuals();
+      await window.App.renderPortalDepts();
+      await window.App.populateTargetUserDropdown();
+    } catch (err) {
+      window.App.toast("❌ Lỗi tải từ Supabase: " + err.message, "error");
+    }
+  },
+
   async saveGasUrl() {
     const val = document.getElementById("adm-gas-url-inp")?.value || "";
     await window.DataService.saveGasDriveWebhookUrl(val);
-    window.App.toast(val ? "✅ Đã lưu đường dẫn GAS Google Drive!" : "Đã xóa đường dẫn GAS.", "success");
+    window.App.toast(val ? "✅ Đã lưu đường dẫn GAS (đồng bộ cho cả trường)!" : "Đã xóa đường dẫn GAS.", "success");
   },
 
   async testGasConnection() {
@@ -563,6 +599,10 @@ window.AdminPanel = {
       msg: `Bạn sắp XÓA TOÀN BỘ DỮ LIỆU hiện tại và khôi phục dữ liệu mẫu ban đầu của hệ thống.`,
       fn: async () => {
         localStorage.removeItem("YKB_KPI_DB_V3");
+        window.DataService.seedDemoLocal();
+        if (window.DataService.cloudReady) {
+          await window.DataService.pushLocalDbToCloud(false);
+        }
         if (window.LocalVault) await window.LocalVault.clearAll();
         location.reload();
       }
@@ -656,9 +696,9 @@ window.AdminPanel = {
     const jobTitle = document.getElementById("adm-u-job")?.value || "Giáo viên";
     const perm = document.getElementById("adm-u-perm").value;
     const fullName = document.getElementById("adm-u-full").value.trim();
-    const db = window.DataService.getLocalDB();
+    const existing = await window.DataService.getUsers();
     const rawUsername = document.getElementById("adm-u-name").value.trim().toLowerCase();
-    const username = rawUsername || window.DataService.generateUsername(fullName, db.users || []);
+    const username = rawUsername || window.DataService.generateUsername(fullName, existing);
     const passwordHash = document.getElementById("adm-u-pass").value.trim() || window.DataService.generateRandomPin6();
 
     let role = "teacher", permissionLabel = "Thành viên Tổ", isPrincipal = false, isSupremeAdmin = false;
@@ -666,22 +706,21 @@ window.AdminPanel = {
     else if (perm === "high") { role = "admin"; isPrincipal = true; permissionLabel = "Cao (BGH)"; }
     else if (perm === "dept_head") { role = "dept_head"; permissionLabel = `${deptName} (Quản lý tổ)`; }
 
-    if ((db.users || []).some(u => u.username.toLowerCase() === username)) {
+    if (existing.some(u => u.username.toLowerCase() === username)) {
       return window.App.toast(`Tên đăng nhập "${username}" đã tồn tại!`, "error");
     }
 
     const newId = "u_" + Date.now();
-    db.users.push({
+    const newUser = {
       id: newId, username, fullName, jobTitle, departmentId: deptId,
       role, isPrincipal, isSupremeAdmin, permissionLabel,
       passwordHash, mustChangePassword: true, isActive: true
-    });
-
+    };
     const tplKey = window.APP_CONFIG.JOB_TO_TEMPLATE[jobTitle] || "gv_bac4";
-    db.tasksByUser = db.tasksByUser || {};
-    db.tasksByUser[newId] = window.CatalogTemplates.getTemplate(tplKey);
 
-    window.DataService.saveLocalDB(db);
+    await window.DataService.createUser(newUser);
+    await window.DataService.saveUserTasks(newId, window.CatalogTemplates.getTemplate(tplKey));
+
     document.getElementById("admin-add-user-modal").classList.add("hidden");
     window.App.toast(`Đã thêm: ${fullName} (${jobTitle}) | ĐN: ${username} | MK: ${passwordHash}`, "success");
     this.render();
@@ -694,15 +733,17 @@ window.AdminPanel = {
     if (!file) return;
     const wb = XLSX.read(await file.arrayBuffer());
     const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
-    const db = window.DataService.getLocalDB();
-    let added = 0;
+    const existing = await window.DataService.getUsers();
+    const newUsers = [];
+    const newTasksMap = {};
+
     rows.forEach((r, i) => {
       const fullName = String(r.fullName || r.username || "").trim();
-      const un = String(r.username || "").trim().toLowerCase() || window.DataService.generateUsername(fullName, db.users || []);
+      const un = String(r.username || "").trim().toLowerCase() || window.DataService.generateUsername(fullName, existing.concat(newUsers));
       const jobTitle = String(r.jobTitle || "Giáo viên").trim();
-      if (un && !db.users.some(u => u.username.toLowerCase() === un)) {
+      if (un && !existing.some(u => u.username.toLowerCase() === un) && !newUsers.some(u => u.username.toLowerCase() === un)) {
         const uid = "u_imp_" + Date.now() + "_" + i;
-        db.users.push({
+        newUsers.push({
           id: uid, username: un, fullName: fullName || un, jobTitle,
           departmentId: r.deptId || "TO_TOAN_LY_CN", role: r.role || "teacher",
           isPrincipal: r.role === "admin", permissionLabel: r.permissionLabel || "Thành viên Tổ",
@@ -710,13 +751,12 @@ window.AdminPanel = {
           mustChangePassword: true, isActive: true
         });
         const tplKey = window.APP_CONFIG.JOB_TO_TEMPLATE[jobTitle] || "gv_bac4";
-        db.tasksByUser = db.tasksByUser || {};
-        db.tasksByUser[uid] = window.CatalogTemplates.getTemplate(tplKey);
-        added++;
+        newTasksMap[uid] = window.CatalogTemplates.getTemplate(tplKey);
       }
     });
-    window.DataService.saveLocalDB(db);
-    window.App.toast(`Đã nạp ${added} tài khoản!`, "success");
+
+    await window.DataService.bulkUpsertUsers(newUsers, newTasksMap);
+    window.App.toast(`Đã nạp & đồng bộ ${newUsers.length} tài khoản!`, "success");
     this.render();
     window.App.renderPortalDepts();
     window.App.populateTargetUserDropdown();
@@ -733,10 +773,7 @@ window.AdminPanel = {
   async resetPassword(userId, username) {
     const tempPw = prompt(`Nhập mật khẩu mới cấp cho [${username}]:`, window.DataService.generateRandomPin6());
     if (!tempPw) return;
-    const db = window.DataService.getLocalDB();
-    const u = db.users.find(x => x.id === userId);
-    if (u) { u.passwordHash = tempPw; u.mustChangePassword = true; }
-    window.DataService.saveLocalDB(db);
+    await window.DataService.updateUser(userId, { passwordHash: tempPw, mustChangePassword: true });
     window.App.toast(`Đã cấp MK mới cho ${username}: ${tempPw}`, "success");
     this.render();
   },
