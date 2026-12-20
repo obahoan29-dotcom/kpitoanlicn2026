@@ -94,6 +94,9 @@ window.AdminPanel = {
     const users = await window.DataService.getUsers();
     const depts = await window.DataService.getDepartments();
     const locks = await window.DataService.getPeriodLocks();
+    const settings = await window.DataService.getSettings();
+    const guidePdfsMap = settings.guidePdfs || {};
+    const gasUrl = settings.gasDriveWebhookUrl || window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL || "";
     const isSupreme = window.App.currentUser.isSupremeAdmin || window.App.currentUser.permissionLabel === "Tối cao" || window.App.currentUser.username === "admin";
 
     const deptRows = depts.map((d, i) => `
@@ -102,12 +105,41 @@ window.AdminPanel = {
         <td><input type="text" class="adm-inline-inp" value="${this.esc(d.name)}" onchange="AdminPanel.renameDept('${d.id}', this.value)" /></td>
         <td class="text-center"><span class="pill ${d.locked ? "pill-locked" : "pill-open"}">${d.locked ? "🔒 Đã khóa" : "🔓 Đang mở"}</span></td>
         <td class="text-center">
-          <button type="button" class="btn btn-xs ${d.locked ? "btn-success" : "btn-danger"}" onclick="AdminPanel.toggleDeptLock('${d.id}', ${!d.locked})">
-            ${d.locked ? "🔓 Mở tổ" : "🔒 Khóa tổ"}
-          </button>
+          <div class="btn-group" style="justify-content:center">
+            <button type="button" class="btn btn-xs ${d.locked ? "btn-success" : "btn-outline"}" onclick="AdminPanel.toggleDeptLock('${d.id}', ${!d.locked})">
+              ${d.locked ? "🔓 Mở" : "🔒 Khóa"}
+            </button>
+            <button type="button" class="btn btn-xs btn-danger" title="Xóa tổ này" onclick="AdminPanel.requestDeleteDept('${d.id}', '${this.esc(d.name)}')">🗑️</button>
+          </div>
         </td>
       </tr>
     `).join("");
+
+    const guideDocsRows = (window.APP_CONFIG.GUIDE_PDFS || []).map(g => {
+      const saved = guidePdfsMap[g.id] || {};
+      const hasDrive = Boolean(saved.driveUrl || g.driveUrl);
+      const hasLocal = Boolean(saved.localVaultId);
+      const stBadge = hasDrive
+        ? `<span class="pill pill-open">✅ Đã nối Drive</span>`
+        : hasLocal
+          ? `<span class="pill pill-open">📄 Đã nạp PDF (${this.esc((saved.fileName || "").slice(0, 14))})</span>`
+          : `<span class="pill">⏳ Chờ file / Drive</span>`;
+      return `
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-bottom:1px dashed #cbd5e1;flex-wrap:wrap">
+          <div style="flex:1;min-width:190px;font-size:0.82rem">
+            <div><b>${this.esc(g.title)}</b></div>
+            <div style="margin-top:2px">${stBadge}</div>
+          </div>
+          <div class="btn-group">
+            <label class="btn btn-glass-blue btn-xs btn-file" title="Upload PDF gốc (lưu máy & tự đẩy lên Drive nếu đã có link GAS)">
+              📤 Upload PDF
+              <input type="file" accept="application/pdf" hidden onchange="AdminPanel.uploadStandardGuidePdf(this, '${g.id}')" />
+            </label>
+            <button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.setGuideDriveLink('${g.id}', '${this.esc(g.title)}')">🔗 Link Drive</button>
+            <button type="button" class="btn btn-glass-violet btn-xs" onclick="PdfGuideViewer.openDocument('${g.id}', 'fullscreen')">👁️ Xem</button>
+          </div>
+        </div>`;
+    }).join("");
 
     const userRows = users.map((u, i) => {
       const isRootAdmin = (u.username.toLowerCase() === "admin" || u.id === "u_admin");
@@ -145,11 +177,26 @@ window.AdminPanel = {
       const pwCell = isSupreme
         ? `<td>
             <div style="display:flex;align-items:center;gap:4px">
-              <input type="${this.showPasswords ? "text" : "password"}" class="adm-inline-inp" style="width:92px;font-family:monospace" value="${this.esc(u.passwordHash || "123456")}" onchange="AdminPanel.onUserPasswordChange('${u.id}', this.value)" />
+              <input type="${this.showPasswords ? "text" : "password"}" class="adm-inline-inp" style="width:86px;font-family:monospace" value="${this.esc(u.passwordHash || "123456")}" onchange="AdminPanel.onUserPasswordChange('${u.id}', this.value)" />
               ${u.mustChangePassword ? `<span class="pill pill-working" style="font-size:0.7rem">Chờ đổi</span>` : ""}
             </div>
            </td>`
         : "";
+
+      const uGuide = u.guidePdf;
+      const guideCell = `
+        <td>
+          <div class="btn-group">
+            <label class="btn btn-glass-amber btn-xs btn-file" title="Upload file hướng dẫn PDF riêng cho ${this.esc(u.fullName)} (lưu & đẩy Google Drive khi có GAS)">
+              📤 Upload File HD
+              <input type="file" accept="application/pdf" hidden onchange="AdminPanel.uploadUserGuidePdf(this, '${u.id}')" />
+            </label>
+            ${uGuide && (uGuide.localVaultId || uGuide.driveUrl)
+              ? `<button type="button" class="btn btn-glass-violet btn-xs" title="Xem ${this.esc(uGuide.fileName || "PDF")}" onclick="AdminPanel.previewUserGuidePdf('${u.id}')">👁️</button>`
+              : ""}
+          </div>
+          ${uGuide?.fileName ? `<div class="muted" style="font-size:0.72rem;margin-top:2px">${this.esc(uGuide.fileName.slice(0, 20))}</div>` : ""}
+        </td>`;
 
       const deleteCell = isRootAdmin
         ? `<td class="text-center"><span class="pill">Mặc định</span></td>`
@@ -169,9 +216,10 @@ window.AdminPanel = {
               ${u.isActive ? "Hoạt động" : "Đã khóa"}
             </button>
           </td>
+          ${guideCell}
           <td>
             <div class="btn-group">
-              ${isSupreme ? `<button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.resetToDefault('${u.id}','${u.username}')">🔄 Reset mặc định</button>` : ""}
+              ${isSupreme ? `<button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.resetToDefault('${u.id}','${u.username}')">🔄 Reset</button>` : ""}
               <button type="button" class="btn btn-warning btn-xs" onclick="AdminPanel.resetPassword('${u.id}','${u.username}')">🔑 Cấp MK</button>
             </div>
           </td>
@@ -182,7 +230,7 @@ window.AdminPanel = {
     const periodLockRows = window.APP_CONFIG.PERIODS.map(p => {
       const locked = Boolean(locks[p.id]);
       return `
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-bottom:1px dashed #cbd5e1;gap:6px;flex-wrap:wrap">
+        <div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px dashed #cbd5e1;gap:6px;flex-wrap:wrap">
           <div style="font-size:0.82rem;flex:1;min-width:140px">
             <div><b>${p.quarter}:</b> <span class="pill ${locked ? "pill-locked" : "pill-open"}">${locked ? "🔒 Đã khóa" : "🔓 Đang mở"}</span></div>
           </div>
@@ -195,65 +243,76 @@ window.AdminPanel = {
     document.getElementById("admin-panel-container").innerHTML = `
       <div class="admin-grid">
         <div class="admin-card">
-          <h3>🏫 Quản lý Tổ (Sửa tên &amp; Khóa/Mở tổ)</h3>
-          <div class="table-scroll" style="max-height:230px">
-            <table class="kpi-table" style="font-size:0.85rem">
-              <thead><tr><th style="width:36px">TT</th><th>Tên Tổ (Bấm để sửa)</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
+          <h3>🏫 Quản lý Tổ (Thêm, Sửa, Khóa &amp; Xóa tổ)</h3>
+          <div class="table-scroll" style="max-height:200px">
+            <table class="kpi-table" style="font-size:0.84rem">
+              <thead><tr><th style="width:34px">TT</th><th>Tên Tổ (Bấm sửa)</th><th>Trạng thái</th><th>Thao tác</th></tr></thead>
               <tbody>${deptRows}</tbody>
             </table>
           </div>
+          <div style="display:flex;gap:6px;margin-top:8px">
+            <input type="text" id="adm-new-dept-name" placeholder="Nhập tên tổ mới..." style="flex:1;padding:5px 8px;font-size:0.85rem" />
+            <button type="button" class="btn btn-success btn-xs" onclick="AdminPanel.createNewDept()">➕ Thêm Tổ</button>
+          </div>
         </div>
 
         <div class="admin-card">
-          <h3>🖼️ Đổi Banner Top &amp; Ảnh Bìa Trường</h3>
-          <div style="margin-bottom:8px;padding:8px;background:#eff6ff;border-radius:8px;font-size:0.84rem">
-            <b>1. Banner trên cùng (1600×220):</b>
+          <h3>📚 4 File PDF Hướng dẫn &amp; Đường dẫn Google Drive (GAS)</h3>
+          <div style="margin-bottom:8px;padding:7px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:7px">
+            <label style="font-size:0.8rem;font-weight:700;color:#1e3a8a;display:block;margin-bottom:3px">🌐 Đường dẫn GAS Webhook (Chờ kết nối Google Drive):</label>
+            <div style="display:flex;gap:5px">
+              <input type="url" id="adm-gas-url-inp" value="${this.esc(gasUrl)}" placeholder="https://script.google.com/macros/s/.../exec" style="flex:1;padding:4px 7px;font-size:0.8rem" />
+              <button type="button" class="btn btn-primary btn-xs" onclick="AdminPanel.saveGasUrl()">💾 Lưu GAS</button>
+            </div>
+          </div>
+          <div style="max-height:210px;overflow:auto">${guideDocsRows}</div>
+        </div>
+
+        <div class="admin-card">
+          <h3>🖼️ Đổi Banner Top, Ảnh Bìa &amp; 4 Quý KPI</h3>
+          <div style="margin-bottom:7px;padding:7px;background:#eff6ff;border-radius:7px;font-size:0.82rem">
+            <b>Banner Top:</b>
             <div class="btn-group" style="margin-top:4px">
-              <label class="btn btn-primary btn-xs btn-file">📤 Upload Banner <input type="file" accept="image/*" hidden onchange="AdminPanel.uploadVisual(this, 'topBannerUrl', 1600)" /></label>
+              <label class="btn btn-primary btn-xs btn-file">📤 Upload <input type="file" accept="image/*" hidden onchange="AdminPanel.uploadVisual(this, 'topBannerUrl', 1600)" /></label>
               <button class="btn btn-outline btn-xs" onclick="AdminPanel.resetVisual('topBannerUrl')">Mặc định</button>
             </div>
           </div>
-          <div style="padding:8px;background:#ecfdf5;border-radius:8px;font-size:0.84rem">
-            <b>2. Ảnh bìa trường (1400×420):</b>
+          <div style="margin-bottom:8px;padding:7px;background:#ecfdf5;border-radius:7px;font-size:0.82rem">
+            <b>Ảnh Bìa Trường:</b>
             <div class="btn-group" style="margin-top:4px">
-              <label class="btn btn-success btn-xs btn-file">📤 Upload Ảnh Bìa <input type="file" accept="image/*" hidden onchange="AdminPanel.uploadVisual(this, 'coverPhotoUrl', 1400)" /></label>
+              <label class="btn btn-success btn-xs btn-file">📤 Upload <input type="file" accept="image/*" hidden onchange="AdminPanel.uploadVisual(this, 'coverPhotoUrl', 1400)" /></label>
               <button class="btn btn-outline btn-xs" onclick="AdminPanel.resetVisual('coverPhotoUrl')">Mặc định</button>
             </div>
           </div>
-        </div>
-
-        <div class="admin-card">
-          <h3>👥 Thêm GV &amp; Đóng / Mở 4 Quý KPI</h3>
-          <div class="btn-group" style="margin-bottom:8px">
-            <button class="btn btn-success btn-sm" onclick="AdminPanel.openAddUserModal()">➕ Thêm Giáo viên mới</button>
-            ${isSupreme ? `<button class="btn btn-outline btn-sm" onclick="AdminPanel.toggleShowPasswords()">${this.showPasswords ? "🙈 Ẩn MK" : "👁️ Hiện MK"}</button>` : ""}
+          <div class="btn-group" style="margin-bottom:6px">
+            <button class="btn btn-success btn-xs" onclick="AdminPanel.openAddUserModal()">➕ Thêm GV</button>
+            ${isSupreme ? `<button class="btn btn-outline btn-xs" onclick="AdminPanel.toggleShowPasswords()">${this.showPasswords ? "🙈 Ẩn MK" : "👁️ Hiện MK"}</button>` : ""}
+            <label class="btn btn-accent btn-xs btn-file">📊 Excel <input type="file" accept=".xlsx,.xls,.csv" hidden onchange="AdminPanel.importUsersExcel(this)" /></label>
+            <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.unlockAllPeriods()">🔓 Mở 4 Quý</button>
           </div>
-          <div class="btn-group" style="margin-bottom:8px">
-            <label class="btn btn-accent btn-xs btn-file">📊 Nhập từ Excel <input type="file" accept=".xlsx,.xls,.csv" hidden onchange="AdminPanel.importUsersExcel(this)" /></label>
-            <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.unlockAllPeriods()">🔓 Mở khóa tất cả 4 Quý</button>
-          </div>
-          <div style="max-height:150px;overflow:auto">${periodLockRows}</div>
+          <div style="max-height:130px;overflow:auto">${periodLockRows}</div>
         </div>
       </div>
 
       <div class="notice-amber" style="margin-bottom:8px">
-        ✏️ <b>Chỉnh sửa trực tiếp:</b> Mọi ô (Tên ĐN, Họ tên, Chức Danh, Tổ chuyên môn, Quyền, Mật khẩu) đều có thể bấm chuột vào sửa trực tiếp. Riêng nút <b>Xóa</b> yêu cầu nhập mật khẩu Admin để chống xóa nhầm.
+        ✏️ <b>Chỉnh sửa trực tiếp &amp; Upload File Hướng dẫn:</b> Bấm trực tiếp vào từng ô để sửa. Cột <b>File HD</b> ngay cạnh mỗi giáo viên cho phép upload file hướng dẫn PDF (lưu sẵn tại máy và tự đẩy lên Google Drive khi có GAS).
       </div>
 
       <div class="table-scroll">
-        <table class="kpi-table" style="min-width:1280px">
+        <table class="kpi-table" style="min-width:1420px">
           <thead>
             <tr>
-              <th style="width:42px">STT</th>
-              <th style="width:125px">Tên ĐN</th>
-              <th style="width:165px">Họ tên</th>
-              <th style="width:175px">Chức Danh</th>
-              <th style="width:165px">Tổ chuyên môn</th>
-              <th style="width:195px">Quyền</th>
-              ${isSupreme ? `<th style="width:130px">Mật khẩu</th>` : ""}
-              <th style="width:95px">Trạng thái</th>
-              <th style="width:175px">Cấp / Reset MK</th>
-              <th style="width:82px">Xóa hàng</th>
+              <th style="width:40px">STT</th>
+              <th style="width:120px">Tên ĐN</th>
+              <th style="width:155px">Họ tên</th>
+              <th style="width:165px">Chức Danh</th>
+              <th style="width:155px">Tổ chuyên môn</th>
+              <th style="width:185px">Quyền</th>
+              ${isSupreme ? `<th style="width:115px">Mật khẩu</th>` : ""}
+              <th style="width:90px">Trạng thái</th>
+              <th style="width:165px">File Hướng dẫn (PDF/Drive)</th>
+              <th style="width:160px">Cấp / Reset MK</th>
+              <th style="width:75px">Xóa</th>
             </tr>
           </thead>
           <tbody>${userRows}</tbody>
@@ -261,6 +320,70 @@ window.AdminPanel = {
       </div>`;
 
     this.bindForms();
+  },
+
+  async saveGasUrl() {
+    const val = document.getElementById("adm-gas-url-inp")?.value || "";
+    await window.DataService.saveGasDriveWebhookUrl(val);
+    window.App.toast(val ? "✅ Đã lưu đường dẫn GAS Google Drive!" : "Đã xóa đường dẫn GAS.", "success");
+  },
+
+  async uploadStandardGuidePdf(inp, guideId) {
+    const file = inp.files?.[0];
+    if (!file) return;
+    await window.PdfGuideViewer.uploadPdfAndSave(file, guideId);
+    inp.value = "";
+    this.render();
+  },
+
+  async setGuideDriveLink(guideId, title) {
+    const map = await window.DataService.getGuidePdfsMap();
+    const cur = map[guideId]?.driveUrl || "";
+    const url = prompt(`Dán đường dẫn Google Drive của tài liệu:\n"${title}"`, cur);
+    if (url === null) return;
+    await window.DataService.saveGuidePdfMeta(guideId, { driveUrl: url.trim() });
+    window.App.toast("Đã lưu đường dẫn Google Drive!", "success");
+    this.render();
+  },
+
+  async uploadUserGuidePdf(inp, userId) {
+    const file = inp.files?.[0];
+    if (!file) return;
+    await window.PdfGuideViewer.uploadPdfAndSave(file, `user_${userId}`);
+    inp.value = "";
+    this.render();
+  },
+
+  async previewUserGuidePdf(userId) {
+    const users = await window.DataService.getUsers();
+    const u = users.find(x => x.id === userId);
+    if (!u || !u.guidePdf) return;
+    window.App.targetUser = u;
+    await window.PdfGuideViewer.openDocument(`user_${u.id}`, "fullscreen");
+  },
+
+  async createNewDept() {
+    const inp = document.getElementById("adm-new-dept-name");
+    const name = String(inp?.value || "").trim();
+    if (!name) return window.App.toast("Vui lòng nhập tên tổ mới!", "error");
+    await window.DataService.addDepartment(name);
+    window.App.toast(`Đã thêm tổ "${name}"!`, "success");
+    await this.render();
+    await window.App.renderPortalDepts();
+  },
+
+  requestDeleteDept(deptId, deptName) {
+    this.pendingDeleteAction = {
+      msg: `Bạn sắp XÓA Tổ <b>${deptName}</b>. (Các thành viên nếu có trong tổ này sẽ được tự động chuyển sang tổ đầu tiên để không mất dữ liệu).`,
+      fn: async () => {
+        await window.DataService.deleteDepartment(deptId);
+        window.App.toast(`Đã xóa tổ "${deptName}"!`, "success");
+        await this.render();
+        await window.App.renderPortalDepts();
+        await window.App.populateTargetUserDropdown();
+      }
+    };
+    this.openDeleteConfirmModal();
   },
 
   async unlockAllPeriods() {
