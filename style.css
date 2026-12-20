@@ -319,7 +319,14 @@ td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2
 .col9-merged-box { font-size: calc(var(--kpi-fs, 18px) * 0.85); line-height: 1.45; color: #000000; display: flex; flex-direction: column; gap: 4px; }
 .col9-item { padding: 3px 6px; background: rgba(248,250,252,0.9); border-left: 3px solid #93c5fd; border-radius: 3px; }
 
-/* CỘT 10: KHUÔN BAO RÕ RÀNG & TÔ MÀU NHẸ LUÂN PHIÊN SL / CL / TĐ */
+/* CỘT 10: KHUÔN BAO RÕ RÀNG, TÔ MÀU NHẸ LUÂN PHIÊN & NÚT THU GỌN GỢI Ý */
+.btn-c10-toggle {
+  margin-top: 4px; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800;
+  border: 1px solid #3b82f6; background: #ffffff; color: #1d4ed8; cursor: pointer;
+}
+.btn-c10-toggle:hover { background: #1d4ed8; color: #ffffff; }
+.btn-c10-toggle.is-collapsed { background: #fef3c7; border-color: #f59e0b; color: #92400e; }
+
 .subrow-cell { vertical-align: middle !important; padding: 6px 7px !important; }
 .col10-stack { display: flex; flex-direction: column; gap: 5px; width: 100%; height: 100%; min-height: 100%; }
 .col10-box { padding: 6px 7px; border-radius: 8px; border: 1.5px solid #cbd5e1; }
@@ -341,6 +348,18 @@ td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2
 .hint-teacher-inp { flex: 1; width: 100%; height: 100%; min-height: 52px; padding: 6px 8px; font-size: calc(var(--kpi-fs, 18px) * 0.94) !important; line-height: 1.42; border: 1px solid #94a3b8; border-radius: 6px; background: #ffffff; color: #000000 !important; font-weight: 600; resize: none; overflow: hidden; white-space: pre-wrap; word-break: break-word; }
 .hint-teacher-inp:focus { border: 2px solid #2563eb !important; background: #fef9c3 !important; color: #000000 !important; font-weight: 700; outline: none; }
 .hint-teacher-inp:disabled { background: #f0fdf4; color: #000000 !important; cursor: not-allowed; }
+
+/* TRẠNG THÁI THU GỌN GỢI Ý ADMIN CỘT 10 */
+#kpi-14-table.kpi-hints-collapsed .col10-head { align-items: center; }
+#kpi-14-table.kpi-hints-collapsed .col10-head .hint-admin-text,
+#kpi-14-table.kpi-hints-collapsed .col10-head .hint-empty-note,
+#kpi-14-table.kpi-hints-collapsed .col10-head .hint-admin-inp { display: none !important; }
+#kpi-14-table.kpi-hints-collapsed .col10-head .hint-admin-view {
+  flex: 0 0 auto; background: transparent; border: none; padding: 0;
+}
+#kpi-14-table.kpi-hints-collapsed .col10-head .hint-collapsed-note {
+  display: inline-block !important; font-size: 11px; color: #64748b; font-style: italic;
+}
 
 .col11-stack { display: flex; flex-direction: column; gap: 3px; width: max-content; min-width: 100%; }
 .formula-wrap { display: flex; align-items: center; flex-wrap: nowrap; white-space: nowrap; gap: 2px; font-size: calc(var(--kpi-fs, 18px) * 0.78); line-height: 1.15; color: #000000; }
@@ -371,9 +390,23 @@ td.cell-edited { background-color: #fef08a !important; box-shadow: inset 0 0 0 2
 .score-15-sub { display: flex; align-items: center; justify-content: space-between; gap: 2px; font-size: 12px; font-weight: 700; color: #000000; }
 .score-15-sub input { width: 52px; padding: 2px 3px; font-size: 12.5px !important; font-weight: 800; text-align: center; color: #000000 !important; }
 
+/* CỘT 16: UPLOAD & KÉO-THẢ FILE MINH CHỨNG + THANH % */
+.ev-drop-td { transition: background-color 0.14s ease, box-shadow 0.14s ease; }
+.ev-drop-td.ev-drag-over {
+  background-color: #dbeafe !important;
+  box-shadow: inset 0 0 0 2.5px #2563eb !important;
+}
+.ev-drop-td.ev-drag-over .ev-drop-hint {
+  color: #1d4ed8; font-weight: 800; border-color: #2563eb; background: #eff6ff;
+}
 .ev-upload-cell { display: flex; flex-direction: column; align-items: stretch; gap: 5px; }
 .ev-up-btn { display: inline-flex; align-items: center; justify-content: center; width: 100%; white-space: nowrap; padding: 5px 6px !important; font-size: 12.5px !important; background: linear-gradient(135deg, rgba(14,165,233,0.18), rgba(2,132,199,0.28)) !important; color: #0c4a6e !important; border: 1px solid rgba(2,132,199,0.45) !important; }
 .ev-up-btn.hidden { display: none !important; }
+.ev-drop-hint {
+  text-align: center; font-size: 10.5px; color: #64748b; padding: 3px 4px;
+  border: 1px dashed #94a3b8; border-radius: 5px; background: rgba(248, 250, 252, 0.72);
+  user-select: none;
+}
 
 /* THANH TIẾN TRÌNH UPLOAD MINH CHỨNG */
 .ev-progress-wrap { display: flex; align-items: center; gap: 6px; width: 100%; padding: 3px 5px; border-radius: 6px; background: #eff6ff; border: 1px solid #93c5fd; }
@@ -594,6 +627,8 @@ body.dark-mode .cond-box.fail { background: #450a0a; color: #fecaca; }
 #kpi-modal.kpi-scheme-dark #kpi-14-table .col10-box-sl { background: rgba(30, 58, 138, 0.35); border-color: #3b82f6; }
 #kpi-modal.kpi-scheme-dark #kpi-14-table .col10-box-cl { background: rgba(6, 78, 59, 0.35); border-color: #10b981; }
 #kpi-modal.kpi-scheme-dark #kpi-14-table .col10-box-td { background: rgba(120, 53, 15, 0.35); border-color: #f59e0b; }
+#kpi-modal.kpi-scheme-dark #kpi-14-table .ev-drop-hint { background: #0f172a; color: #94a3b8; border-color: #475569; }
+#kpi-modal.kpi-scheme-dark #kpi-14-table .ev-drop-td.ev-drag-over { background-color: #1e3a8a !important; box-shadow: inset 0 0 0 2.5px #60a5fa !important; }
 #kpi-modal.kpi-scheme-dark #kpi-14-table .frac-item { background: #0f172a; border-color: #475569; }
 #kpi-modal.kpi-scheme-dark #kpi-14-table .frac-bar { background: #f8fafc; }
 #kpi-modal.kpi-scheme-dark #kpi-14-table .formula-wrap,
