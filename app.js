@@ -27,6 +27,14 @@ window.App = {
     document.getElementById("force-pw-form")?.addEventListener("submit", (e) => this.handleForcePassword(e));
     document.getElementById("profile-form")?.addEventListener("submit", (e) => this.saveProfileModal(e));
 
+    document.addEventListener("click", (e) => {
+      const tm = document.getElementById("theme-picker-menu");
+      const tb = document.getElementById("btn-theme-toggle");
+      if (tm && !tm.contains(e.target) && e.target !== tb && !tb?.contains(e.target)) {
+        tm.classList.add("hidden");
+      }
+    });
+
     this.applyVisuals();
     this.renderPortalQuarters();
     this.renderPortalDepts();
@@ -52,19 +60,58 @@ window.App = {
   },
 
   initTheme() {
-    const saved = localStorage.getItem("YKB_THEME") || "dark";
-    const isDark = saved !== "light";
-    document.body.classList.toggle("dark-mode", isDark);
+    const mode = localStorage.getItem("YKB_THEME") || "dark";
+    this.setTheme(mode, false);
+  },
+
+  setTheme(mode = "dark", showToast = true) {
+    const valid = ["dark", "colorful", "light"].includes(mode) ? mode : "dark";
+    document.body.classList.remove("dark-mode", "colorful-mode");
+    if (valid === "dark") document.body.classList.add("dark-mode");
+    if (valid === "colorful") document.body.classList.add("colorful-mode");
+
+    localStorage.setItem("YKB_THEME", valid);
+    const labels = {
+      dark: "🎨 Giao diện hiển thị: Nền tối ▾",
+      colorful: "🎨 Giao diện hiển thị: Nhiều màu sắc ▾",
+      light: "🎨 Giao diện hiển thị: Nền sáng ▾"
+    };
     const btn = document.getElementById("btn-theme-toggle");
-    if (btn) btn.innerText = isDark ? "☀️ Chế độ Sáng" : "🌙 Chế độ Tối";
+    if (btn) btn.innerText = labels[valid];
+    document.getElementById("theme-picker-menu")?.classList.add("hidden");
+    if (showToast) {
+      const names = { dark: "🌙 Chế độ Nền tối", colorful: "🌈 Chế độ Nhiều màu sắc", light: "☀️ Chế độ Nền sáng" };
+      this.toast(`Đã chuyển sang ${names[valid]}`, "success");
+    }
+  },
+
+  toggleThemeMenu(e) {
+    if (e) e.stopPropagation();
+    const menu = document.getElementById("theme-picker-menu");
+    const btn = document.getElementById("btn-theme-toggle");
+    if (!menu || !btn) return;
+    const cur = localStorage.getItem("YKB_THEME") || "dark";
+    menu.innerHTML = `
+      <div class="dropdown-group-label">Chọn Giao diện hiển thị (Toàn web &amp; mọi Modal)</div>
+      <button type="button" class="dropdown-item" onclick="App.setTheme('dark')">
+        <span>🌙 <b>Nền tối</b> (Mặc định dịu mắt)</span><span>${cur === "dark" ? "✅" : ""}</span>
+      </button>
+      <button type="button" class="dropdown-item" onclick="App.setTheme('colorful')">
+        <span>🌈 <b>Nhiều màu sắc đẹp mắt</b></span><span>${cur === "colorful" ? "✅" : ""}</span>
+      </button>
+      <button type="button" class="dropdown-item" onclick="App.setTheme('light')">
+        <span>☀️ <b>Nền sáng</b> (Truyền thống)</span><span>${cur === "light" ? "✅" : ""}</span>
+      </button>`;
+    const rect = btn.getBoundingClientRect();
+    menu.style.left = Math.min(rect.left, window.innerWidth - 250) + "px";
+    menu.style.top = (rect.bottom + 4) + "px";
+    menu.classList.toggle("hidden");
   },
 
   toggleTheme() {
-    const isDark = !document.body.classList.contains("dark-mode");
-    document.body.classList.toggle("dark-mode", isDark);
-    localStorage.setItem("YKB_THEME", isDark ? "dark" : "light");
-    const btn = document.getElementById("btn-theme-toggle");
-    if (btn) btn.innerText = isDark ? "☀️ Chế độ Sáng" : "🌙 Chế độ Tối";
+    const cur = localStorage.getItem("YKB_THEME") || "dark";
+    const next = cur === "dark" ? "colorful" : cur === "colorful" ? "light" : "dark";
+    this.setTheme(next, true);
   },
 
   togglePwVis(inputId, btnEl) {
@@ -137,7 +184,14 @@ window.App = {
     users.forEach(u => { countMap[u.departmentId] = (countMap[u.departmentId] || 0) + 1; });
 
     document.getElementById("total-members-pill").innerText = `Tổng toàn trường: ${users.length} thành viên (hỗ trợ 80+ TV)`;
-    document.getElementById("portal-depts-grid").innerHTML = depts.map((d, idx) => {
+
+    const grid = document.getElementById("portal-depts-grid");
+    if (this.selectedDeptId) {
+      const activeDept = depts.find(d => d.id === this.selectedDeptId);
+      if (!activeDept || activeDept.locked) this.selectedDeptId = null;
+    }
+
+    grid.innerHTML = depts.map((d, idx) => {
       const count = countMap[d.id] || 0;
       const locked = Boolean(d.locked);
       const toneCls = d.highlight === "gold"
@@ -150,7 +204,7 @@ window.App = {
         this.selectedDeptId === d.id && !locked ? "dept-selected" : "",
         locked ? "dept-locked" : ""
       ].join(" ");
-      return `<button class="dept-card ${cls}" onclick="App.selectPortalDept('${d.id}')">
+      return `<button type="button" data-dept-id="${d.id}" class="dept-card ${cls}" onclick="App.selectPortalDept('${d.id}')">
         <div class="dept-name">${locked ? "🔒" : (d.icon || "🏫")} ${d.name}</div>
         <div class="dept-count">${count} thành viên</div>
         ${locked ? `<div class="dept-lock-badge">🔒 Tổ đã bị khóa</div>` : ""}
@@ -158,14 +212,80 @@ window.App = {
     }).join("");
 
     if (this.selectedDeptId) {
-      const activeDept = depts.find(d => d.id === this.selectedDeptId);
-      if (!activeDept || activeDept.locked) {
-        this.selectedDeptId = null;
-        document.getElementById("dept-members-drawer").classList.add("hidden");
-      } else {
-        this.renderDeptMembersDrawer(this.selectedDeptId, depts, users);
+      this.insertInlineDeptDrawer(this.selectedDeptId, depts, users);
+    }
+  },
+
+  insertInlineDeptDrawer(deptId, depts, users) {
+    const grid = document.getElementById("portal-depts-grid");
+    document.getElementById("dept-members-drawer")?.remove();
+    const dept = depts.find(d => d.id === deptId);
+    if (!dept || dept.locked || !grid) return;
+
+    const cards = Array.from(grid.querySelectorAll(".dept-card"));
+    const selectedBtn = cards.find(c => c.dataset.deptId === deptId);
+    if (!selectedBtn) return;
+
+    const selTop = selectedBtn.getBoundingClientRect().top;
+    let lastInRow = selectedBtn;
+    for (const c of cards) {
+      if (Math.abs(c.getBoundingClientRect().top - selTop) < 10) {
+        lastInRow = c;
       }
     }
+
+    const deptUsers = users.filter(u => u.departmentId === deptId);
+    const rowsHtml = deptUsers.length
+      ? deptUsers.map((u, idx) => `
+          <tr class="dept-member-row" onclick="App.openMemberLoginModal('${u.id}')">
+            <td class="text-center"><b>${idx + 1}</b></td>
+            <td><b style="font-size:0.98rem">${u.fullName}</b></td>
+            <td>${u.jobTitle || "Giáo viên"}</td>
+            <td>${u.permissionLabel || "Thành viên Tổ"}</td>
+            <td><code><b>${u.username}</b></code></td>
+            <td>${[u.degree || "", u.hsl ? "HSL " + u.hsl : ""].filter(Boolean).join(" • ") || "—"}</td>
+            <td class="text-center">
+              <span class="pill ${u.isActive ? "pill-open" : "pill-locked"}">${u.isActive ? "🔓 Đăng nhập ➜" : "🔒 Đã khóa"}</span>
+            </td>
+          </tr>`).join("")
+      : `<tr><td colspan="7" class="text-center muted" style="padding:14px">Tổ <b>${dept.name}</b> chưa có thành viên nào. Admin có thể bấm nút <b>➕ Thêm Giáo viên vào Tổ này</b>.</td></tr>`;
+
+    const drawer = document.createElement("div");
+    drawer.id = "dept-members-drawer";
+    drawer.className = "dept-members-drawer";
+    drawer.innerHTML = `
+      <div class="dept-drawer-header">
+        <div>
+          <b style="font-size:1.08rem;color:#1e3a8a">👥 Danh sách thành viên — ${dept.icon || "🏫"} ${dept.name} (${deptUsers.length} người)</b>
+          <div class="muted" style="font-size:0.84rem">Bấm vào dòng họ tên của bạn để mở màn hình đăng nhập</div>
+        </div>
+        <div class="btn-group">
+          <button type="button" class="btn btn-glass-emerald btn-xs" onclick="App.openSupremeAddTeacher('${deptId}')">➕ Thêm Giáo viên vào Tổ này</button>
+          <button type="button" class="btn btn-outline btn-xs" onclick="App.selectPortalDept('${deptId}')">Thu gọn ▲</button>
+        </div>
+      </div>
+      <div class="table-scroll">
+        <table class="dept-member-table">
+          <thead>
+            <tr>
+              <th style="width:52px;text-align:center">1. STT</th>
+              <th>2. Họ và tên</th>
+              <th>3. Chức vụ</th>
+              <th>4. Vai trò / Thành viên tổ</th>
+              <th>5. Mã ĐN</th>
+              <th>6. Trình độ / HSL</th>
+              <th style="width:145px;text-align:center">7. Đăng nhập</th>
+            </tr>
+          </thead>
+          <tbody>${rowsHtml}</tbody>
+        </table>
+      </div>`;
+
+    lastInRow.insertAdjacentElement("afterend", drawer);
+
+    requestAnimationFrame(() => {
+      selectedBtn.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
   },
 
   async selectPortalDept(deptId) {
@@ -177,62 +297,22 @@ window.App = {
     if (!dept) return;
     if (dept.locked) {
       this.selectedDeptId = null;
-      document.getElementById("dept-members-drawer").classList.add("hidden");
+      document.getElementById("dept-members-drawer")?.remove();
       return this.toast(`🔒 Tổ "${dept.name}" đang bị Admin khóa, không thể đăng nhập!`, "error");
     }
 
     if (this.selectedDeptId === deptId) {
       this.selectedDeptId = null;
-      document.getElementById("dept-members-drawer").classList.add("hidden");
+      document.getElementById("dept-members-drawer")?.remove();
       document.querySelectorAll("#portal-depts-grid .dept-card.dept-selected").forEach(el => el.classList.remove("dept-selected"));
       return;
     }
+
     this.selectedDeptId = deptId;
-    const cards = document.querySelectorAll("#portal-depts-grid .dept-card");
-    depts.forEach((d, i) => {
-      if (cards[i]) cards[i].classList.toggle("dept-selected", d.id === deptId && !d.locked);
+    document.querySelectorAll("#portal-depts-grid .dept-card").forEach(el => {
+      el.classList.toggle("dept-selected", el.dataset.deptId === deptId);
     });
-    this.renderDeptMembersDrawer(deptId, depts, users);
-  },
-
-  async renderDeptMembersDrawer(deptId, preDepts = null, preUsers = null) {
-    const drawer = document.getElementById("dept-members-drawer");
-    const depts = preDepts || await window.DataService.getDepartments();
-    const users = preUsers || await window.DataService.getUsers();
-    const dept = depts.find(d => d.id === deptId);
-    if (!dept || dept.locked) {
-      drawer.classList.add("hidden");
-      return;
-    }
-    const deptUsers = users.filter(u => u.departmentId === deptId);
-
-    const listHtml = deptUsers.length
-      ? `<div class="dept-member-list">
-          ${deptUsers.map((u, idx) => `
-            <button type="button" class="member-item-btn" onclick="App.openMemberLoginModal('${u.id}')">
-              <div>
-                <div><span class="member-item-num">${idx + 1}.</span> <span class="member-item-name">${u.fullName}</span></div>
-                <div class="member-item-role">${u.jobTitle || "Giáo viên"} • ${u.permissionLabel || "Thành viên Tổ"} • Mã: <b>${u.username}</b></div>
-              </div>
-              <span class="pill ${u.isActive ? "pill-open" : "pill-locked"}">${u.isActive ? "Đăng nhập ➜" : "Đã khóa"}</span>
-            </button>
-          `).join("")}
-        </div>`
-      : `<div class="muted" style="padding:10px 0">Tổ <b>${dept?.name || deptId}</b> chưa có thành viên nào. Admin tối cao có thể bấm nút <b>➕ Thêm Giáo viên vào Tổ này</b> ở góc phải.</div>`;
-
-    drawer.innerHTML = `
-      <div class="dept-drawer-header">
-        <div>
-          <b style="font-size:1.05rem;color:#1e3a8a">👥 Danh sách giáo viên / thành viên — ${dept?.icon || ""} ${dept?.name || deptId} (${deptUsers.length} người)</b>
-          <div class="muted" style="font-size:0.84rem">Bấm trực tiếp vào tên của bạn để mở màn hình nhập Tên đăng nhập &amp; Mật khẩu</div>
-        </div>
-        <div class="btn-group">
-          <button type="button" class="btn btn-glass-emerald btn-xs" onclick="App.openSupremeAddTeacher('${deptId}')">➕ Thêm Giáo viên vào Tổ này</button>
-          <button type="button" class="btn btn-outline btn-xs" onclick="App.selectPortalDept('${deptId}')">Thu gọn ▲</button>
-        </div>
-      </div>
-      ${listHtml}`;
-    drawer.classList.remove("hidden");
+    this.insertInlineDeptDrawer(deptId, depts, users);
   },
 
   async openMemberLoginModal(userId) {
@@ -249,10 +329,10 @@ window.App = {
     document.getElementById("login-modal-title").innerText = `🔐 Đăng nhập — ${user.fullName}`;
     document.getElementById("login-error").classList.add("hidden");
     document.getElementById("dept-member-quick-list").innerHTML = `
-      <div style="background:rgba(37,99,235,0.12);border:1px solid rgba(59,130,246,0.4);border-radius:8px;padding:9px 11px;font-size:0.88rem">
+      <div class="adm-subbox-blue" style="font-size:0.88rem">
         <div><b>Họ và tên:</b> ${user.fullName} &nbsp;|&nbsp; <b>Chức danh:</b> ${user.jobTitle || "Giáo viên"}</div>
         <div><b>Đơn vị:</b> ${dept?.name || ""} &nbsp;|&nbsp; <b>Quyền:</b> ${user.permissionLabel || user.role}</div>
-        <div class="muted" style="font-size:0.8rem;margin-top:3px">Nhập mật khẩu do Admin cấp (Tài khoản mới/reset mặc định: <code>123456</code>).</div>
+        <div style="font-size:0.8rem;margin-top:3px;opacity:0.9">Nhập mật khẩu do Admin cấp (Tài khoản mới/reset mặc định: <code>123456</code>).</div>
       </div>`;
 
     document.getElementById("login-username").value = user.username;
@@ -477,6 +557,35 @@ window.App = {
       errEl.classList.remove("hidden");
     } finally {
       if (btn) btn.disabled = false;
+    }
+  },
+
+  async downloadUserBackup() {
+    const u = this.targetUser || this.currentUser;
+    if (!u) return;
+    try {
+      await window.DataService.exportUserBackupZip(u.id);
+    } catch (err) {
+      this.toast("❌ Lỗi tạo Backup: " + (err.message || err), "error");
+    }
+  },
+
+  async restoreUserBackup(inp) {
+    const file = inp.files?.[0];
+    if (!file) return;
+    const u = this.targetUser || this.currentUser;
+    if (!u) return;
+    try {
+      this.toast("⏳ Đang khôi phục dữ liệu & minh chứng...", "");
+      const ok = await window.DataService.importUserBackupFile(file, u);
+      if (ok) {
+        await this.refreshChoiceScores();
+        this.toast("✅ Đã khôi phục 100% dữ liệu & minh chứng cho " + u.fullName + "!", "success");
+      }
+    } catch (err) {
+      this.toast("❌ Lỗi khôi phục: " + (err.message || err), "error");
+    } finally {
+      inp.value = "";
     }
   },
 
