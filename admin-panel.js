@@ -100,6 +100,14 @@ window.AdminPanel = {
     const isSupreme = window.App.currentUser.isSupremeAdmin || window.App.currentUser.permissionLabel === "Tối cao" || window.App.currentUser.username === "admin";
     const cloudOn = window.DataService.cloudReady;
 
+    const cloudBannerText = isSupreme
+      ? (cloudOn
+          ? `🟢 <b>Đang đồng bộ Cloud Supabase (<code>${this.esc(window.APP_CONFIG.SUPABASE_URL.replace("https://", ""))}</code>) + Google Drive GAS</b> — Dùng chung 80+ GV`
+          : `⚠️ <b>Chưa kết nối được bảng Supabase:</b> Hãy chạy file <code>schema.sql</code> trong SQL Editor của Supabase rồi bấm nút Đẩy dữ liệu.`)
+      : (cloudOn
+          ? `🟢 <b>Đã đồng bộ lên máy chủ (Cloud &amp; Google)</b> — Dùng chung 80+ GV`
+          : `🟡 <b>Đang đồng bộ dữ liệu tại máy (Chờ kết nối máy chủ)</b>`);
+
     const deptRows = depts.map((d, i) => `
       <tr>
         <td class="text-center">${i + 1}</td>
@@ -242,17 +250,36 @@ window.AdminPanel = {
         </div>`;
     }).join("");
 
+    const gasBlockHtml = isSupreme
+      ? `<div style="margin-bottom:8px;padding:7px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:7px">
+           <label style="font-size:0.8rem;font-weight:700;color:#1e3a8a;display:block;margin-bottom:3px">🌐 Đường dẫn GAS Web App (Kết nối Google Drive):</label>
+           <div style="display:flex;gap:5px;flex-wrap:wrap">
+             <input type="url" id="adm-gas-url-inp" value="${this.esc(gasUrl)}" placeholder="https://script.google.com/macros/s/.../exec" style="flex:1;min-width:180px;padding:4px 7px;font-size:0.8rem" />
+             <button type="button" class="btn btn-primary btn-xs" onclick="AdminPanel.saveGasUrl()">💾 Lưu GAS</button>
+             <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.testGasConnection()">🔌 Kiểm tra GAS</button>
+             <button type="button" class="btn btn-glass-amber btn-xs" onclick="AdminPanel.backupToDrive()">☁️ Sao lưu JSON</button>
+           </div>
+           <div id="adm-gas-status" class="muted" style="font-size:0.76rem;margin-top:4px">
+             Đích lưu Admin: <code>du_lieu_kpi_ykb_tu122026\\tai_lieu_tham_khao</code> | GV: <code>minh_chung_ykb122026\\&lt;Tên GV&gt;</code>
+           </div>
+         </div>`
+      : `<div style="margin-bottom:8px;padding:7px;background:#ecfdf5;border:1px solid #a7f3d0;border-radius:7px;font-size:0.82rem;color:#065f46">
+           ☁️ Tài liệu hướng dẫn được tự động đồng bộ lên máy chủ lưu trữ của nhà trường.
+         </div>`;
+
     document.getElementById("admin-panel-container").innerHTML = `
       <div class="admin-card" style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;background:${cloudOn ? "#ecfdf5" : "#fffbeb"}">
-        <div style="font-size:0.88rem">
-          ${cloudOn
-            ? `🟢 <b>Cloud Supabase ĐANG BẬT:</b> <code>${this.esc(window.APP_CONFIG.SUPABASE_URL)}</code> — 80+ giáo viên dùng chung 1 dữ liệu.`
-            : `⚠️ <b>Chưa kết nối được bảng Supabase:</b> Hãy chạy file <code>schema.sql</code> trong SQL Editor của Supabase rồi bấm nút Đẩy dữ liệu.`}
-        </div>
-        <div class="btn-group">
-          <button type="button" class="btn btn-glass-blue btn-xs" onclick="AdminPanel.pushToSupabase()">☁️ Đẩy toàn bộ dữ liệu máy lên Supabase</button>
-          <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.pullFromSupabase()">🔄 Tải mới từ Supabase</button>
-        </div>
+        <div style="font-size:0.88rem">${cloudBannerText}</div>
+        ${isSupreme ? `
+          <div class="btn-group">
+            <button type="button" class="btn btn-glass-blue btn-xs" onclick="AdminPanel.pushToSupabase()">☁️ Đẩy toàn bộ dữ liệu máy lên Supabase</button>
+            <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.pullFromSupabase()">🔄 Tải mới từ Supabase</button>
+          </div>
+        ` : `
+          <div class="btn-group">
+            <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.pullFromSupabase()">🔄 Làm mới dữ liệu</button>
+          </div>
+        `}
       </div>
 
       <div class="admin-grid">
@@ -271,19 +298,8 @@ window.AdminPanel = {
         </div>
 
         <div class="admin-card">
-          <h3>📚 Tài liệu Hướng dẫn &amp; Google Drive (GAS)</h3>
-          <div style="margin-bottom:8px;padding:7px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:7px">
-            <label style="font-size:0.8rem;font-weight:700;color:#1e3a8a;display:block;margin-bottom:3px">🌐 Đường dẫn GAS Web App (Kết nối Google Drive):</label>
-            <div style="display:flex;gap:5px;flex-wrap:wrap">
-              <input type="url" id="adm-gas-url-inp" value="${this.esc(gasUrl)}" placeholder="https://script.google.com/macros/s/.../exec" style="flex:1;min-width:180px;padding:4px 7px;font-size:0.8rem" />
-              <button type="button" class="btn btn-primary btn-xs" onclick="AdminPanel.saveGasUrl()">💾 Lưu GAS</button>
-              <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.testGasConnection()">🔌 Kiểm tra GAS</button>
-              <button type="button" class="btn btn-glass-amber btn-xs" onclick="AdminPanel.backupToDrive()">☁️ Sao lưu JSON</button>
-            </div>
-            <div id="adm-gas-status" class="muted" style="font-size:0.76rem;margin-top:4px">
-              Đích lưu Admin: <code>du_lieu_kpi_ykb_tu122026\\tai_lieu_tham_khao</code> | GV: <code>minh_chung_ykb122026\\&lt;Tên GV&gt;</code>
-            </div>
-          </div>
+          <h3>📚 Tài liệu Hướng dẫn &amp; Lưu trữ Cloud</h3>
+          ${gasBlockHtml}
           <div style="max-height:200px;overflow:auto">${guideDocsRows}</div>
         </div>
 
@@ -314,7 +330,7 @@ window.AdminPanel = {
       </div>
 
       <div class="notice-amber" style="margin-bottom:8px">
-        ✏️ <b>Chỉnh sửa trực tiếp &amp; Upload File Hướng dẫn:</b> Bấm trực tiếp vào từng ô để sửa. Cột <b>File HD</b> ngay cạnh mỗi giáo viên cho phép upload <b>Word, PDF, Ảnh, Video</b> (lưu trên Drive tại <code>du_lieu_kpi_ykb_tu122026\\tai_lieu_tham_khao</code>).
+        ✏️ <b>Chỉnh sửa trực tiếp &amp; Upload File Hướng dẫn:</b> Bấm trực tiếp vào từng ô để sửa. Cột <b>File HD</b> ngay cạnh mỗi giáo viên cho phép upload <b>Word, PDF, Ảnh, Video</b>.
       </div>
 
       <div class="table-scroll">
@@ -348,7 +364,7 @@ window.AdminPanel = {
       await this.render();
       await window.App.renderPortalDepts();
     } catch (err) {
-      window.App.toast("❌ Lỗi đẩy Supabase: " + err.message + " (Hãy chạy schema.sql trong SQL Editor)", "error");
+      window.App.toast("❌ Lỗi đẩy Supabase: " + err.message, "error");
     }
   },
 
@@ -360,7 +376,7 @@ window.AdminPanel = {
       await window.App.renderPortalDepts();
       await window.App.populateTargetUserDropdown();
     } catch (err) {
-      window.App.toast("❌ Lỗi tải từ Supabase: " + err.message, "error");
+      window.App.toast("❌ Lỗi tải dữ liệu: " + err.message, "error");
     }
   },
 
