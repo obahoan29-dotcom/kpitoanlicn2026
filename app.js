@@ -7,6 +7,7 @@ window.App = {
   coverVisible: true,
   openedViaAdminBtn: false,
   pendingAdminAddDeptId: null,
+  _guestGuideMode: false,
   _inited: false,
 
   async init() {
@@ -154,7 +155,11 @@ window.App = {
     document.getElementById("portal-cover-box")?.classList.toggle("hidden", !this.coverVisible);
   },
 
-  closeModal(id) { document.getElementById(id)?.classList.add("hidden"); },
+  closeModal(id) {
+    document.getElementById(id)?.classList.add("hidden");
+    document.getElementById("admin-view-kpi-menu")?.classList.add("hidden");
+    document.getElementById("adm-job-floating-dd")?.remove();
+  },
 
   renderPortalQuarters() {
     const wrap = document.getElementById("portal-quarters-grid");
@@ -317,6 +322,7 @@ window.App = {
 
   async openMemberLoginModal(userId) {
     this.openedViaAdminBtn = false;
+    this._guestGuideMode = false;
     const users = await window.DataService.getUsers();
     const user = users.find(u => u.id === userId);
     if (!user) return;
@@ -345,6 +351,7 @@ window.App = {
 
   async openDeptLogin(mode) {
     this.openedViaAdminBtn = (mode === "ADMIN_SUPREME");
+    this._guestGuideMode = false;
     const users = await window.DataService.getUsers();
     const adminUsers = users.filter(u =>
       u.role === "admin" && !u.isPrincipal && String(u.username || "").toLowerCase() !== "thanhnc2026"
@@ -364,7 +371,7 @@ window.App = {
 
   openSupremeAdmin() {
     this.pendingAdminAddDeptId = null;
-    if (this.currentUser?.role === "admin") {
+    if (this.currentUser?.role === "admin" && !this._guestGuideMode) {
       this.openSubModal("admin-modal");
     } else {
       this.openDeptLogin("ADMIN_SUPREME");
@@ -373,7 +380,7 @@ window.App = {
 
   openSupremeAddTeacher(deptId = null) {
     this.pendingAdminAddDeptId = deptId;
-    if (this.currentUser?.role === "admin") {
+    if (this.currentUser?.role === "admin" && !this._guestGuideMode) {
       this.openSubModal("admin-modal").then(() => {
         window.AdminPanel.openAddUserModal(deptId);
       });
@@ -384,8 +391,11 @@ window.App = {
   },
 
   openGuideOnly() {
-    this.currentUser = this.currentUser || { id: "u_hoan", username: "hoanpc2026", fullName: "Phạm Công Hoan", role: "dept_head", departmentId: "TO_TOAN_LY_CN", permissionLabel: "Toán – Lý – CN (Quản lý tổ)" };
-    this.targetUser = this.currentUser;
+    if (!this.currentUser) {
+      this._guestGuideMode = true;
+      this.currentUser = { id: "u_hoan", username: "hoanpc2026", fullName: "Phạm Công Hoan", role: "dept_head", departmentId: "TO_TOAN_LY_CN", permissionLabel: "Toán – Lý – CN (Quản lý tổ)" };
+      this.targetUser = this.currentUser;
+    }
     this.populateTargetUserDropdown().then(() => {
       window.ModalKPI.open(this.selectedPeriodId).then(() => {
         window.PdfGuideViewer?.openDocument("guide_8", "split");
@@ -410,6 +420,7 @@ window.App = {
         document.getElementById("login-username").value,
         document.getElementById("login-password").value
       );
+      this._guestGuideMode = false;
       this.currentUser = { ...user };
       this.targetUser = { ...user };
       this.closeModal("dept-login-modal");
@@ -488,14 +499,23 @@ window.App = {
 
   async saveProfileModal(e) {
     e.preventDefault();
-    await this.saveProfileData(true);
     this.closeModal("profile-modal");
+    try {
+      await this.saveProfileData(true);
+    } catch (err) {
+      console.warn(err);
+    }
   },
 
   async closeProfileModal() {
-    await this.saveProfileData(false);
+    // Ẩn ngay lập tức để nút Back không bao giờ bị treo nếu Supabase phản hồi chậm
     this.closeModal("profile-modal");
-    await this.refreshChoiceScores();
+    try {
+      await this.saveProfileData(false);
+      await this.refreshChoiceScores();
+    } catch (err) {
+      console.warn("Lỗi lưu hồ sơ nền:", err);
+    }
   },
 
   cancelForcePassword() {
@@ -707,7 +727,7 @@ window.App = {
   },
 
   async switchCommon30ToKpi() {
-    await window.CommonCriteria.flushAutoSave?.();
+    try { await window.CommonCriteria.flushAutoSave?.(); } catch (_) {}
     const pid = window.CommonCriteria.currentPeriodId || this.selectedPeriodId;
     this.selectedPeriodId = pid;
     this.closeModal("common-modal");
@@ -715,7 +735,7 @@ window.App = {
   },
 
   async switchKpiToCommon30() {
-    await window.ModalKPI.flushAutoSave?.();
+    try { await window.ModalKPI.flushAutoSave?.(); } catch (_) {}
     const pid = window.ModalKPI.currentPeriodId || this.selectedPeriodId;
     this.selectedPeriodId = pid;
     window.CommonCriteria.currentPeriodId = pid;
@@ -735,32 +755,58 @@ window.App = {
   },
 
   async closeCommonModal() {
-    await window.CommonCriteria.flushAutoSave?.();
+    // Ẩn ngay lập tức để nút Back phản hồi tức thì
     this.closeModal("common-modal");
+    try {
+      await window.CommonCriteria.flushAutoSave?.();
+    } catch (err) {
+      console.warn("Lỗi lưu nền Tiêu chí chung:", err);
+    }
     this.refreshChoiceScores();
   },
 
   async closeYearlyModal() {
-    await window.YearlySummary.flushAutoSave?.();
     this.closeModal("yearly-modal");
+    try {
+      await window.YearlySummary.flushAutoSave?.();
+    } catch (err) {
+      console.warn("Lỗi lưu nền Tổng hợp năm:", err);
+    }
   },
 
-  backFromMain() {
-    window.ModalKPI.close();
+  async backFromMain() {
+    // Ẩn ngay modal KPI để nút Back phản hồi ngay tức thì
+    document.getElementById("kpi-modal")?.classList.add("hidden");
+    document.getElementById("kpi-period-dropdown")?.classList.add("hidden");
+    document.getElementById("col-toggle-menu")?.classList.add("hidden");
+    document.getElementById("kpi-guide-dropdown")?.classList.add("hidden");
+    try {
+      await window.ModalKPI.close();
+    } catch (err) {
+      console.warn("Lỗi đóng bảng KPI:", err);
+    }
+    if (this._guestGuideMode) {
+      this._guestGuideMode = false;
+      this.currentUser = null;
+      this.targetUser = null;
+      return;
+    }
     this.refreshChoiceScores();
   },
 
   backFromAdmin() {
     this.closeModal("admin-modal");
-    if (this.currentUser && document.getElementById("choice-modal").classList.contains("hidden")) {
+    document.getElementById("admin-view-kpi-menu")?.classList.add("hidden");
+    document.getElementById("adm-job-floating-dd")?.remove();
+    if (this.currentUser && !this._guestGuideMode && document.getElementById("choice-modal")?.classList.contains("hidden")) {
       this.openChoiceModal();
     }
   },
 
   async logoutToPortal() {
-    await window.ModalKPI.flushAutoSave?.();
-    await window.CommonCriteria.flushAutoSave?.();
-    await window.YearlySummary.flushAutoSave?.();
+    try { await window.ModalKPI.flushAutoSave?.(); } catch (_) {}
+    try { await window.CommonCriteria.flushAutoSave?.(); } catch (_) {}
+    try { await window.YearlySummary.flushAutoSave?.(); } catch (_) {}
     this.closeModal("choice-modal");
     this.closeModal("profile-modal");
     this.closeModal("kpi-modal");
@@ -769,6 +815,7 @@ window.App = {
     this.closeModal("approval-modal");
     this.closeModal("admin-modal");
     this.closeModal("pdf-fullscreen-modal");
+    this._guestGuideMode = false;
     this.currentUser = null;
     this.targetUser = null;
     window.DataService.refreshSyncBar();
@@ -781,7 +828,7 @@ window.App = {
     if (id === "yearly-modal") await window.YearlySummary.render();
     if (id === "admin-modal") await window.AdminPanel.render();
     if (id === "approval-modal" && window.ApprovalDashboard) await window.ApprovalDashboard.render();
-    document.getElementById(id).classList.remove("hidden");
+    document.getElementById(id)?.classList.remove("hidden");
   },
 
   async populateTargetUserDropdown() {
@@ -855,9 +902,9 @@ window.App = {
   },
 
   async switchTargetUser(user) {
-    await window.ModalKPI.flushAutoSave?.();
-    await window.CommonCriteria.flushAutoSave?.();
-    await window.YearlySummary.flushAutoSave?.();
+    try { await window.ModalKPI.flushAutoSave?.(); } catch (_) {}
+    try { await window.CommonCriteria.flushAutoSave?.(); } catch (_) {}
+    try { await window.YearlySummary.flushAutoSave?.(); } catch (_) {}
     this.targetUser = user;
     ["target-user-select", "choice-target-select", "common-target-select"].forEach(selId => {
       const sel = document.getElementById(selId);
