@@ -1,12 +1,3 @@
-
-viết tiếp
-2:26 PM
-Tiếp theo là **File 5/6** (viết lại đầy đủ từ đầu để bạn copy trọn vẹn không bị đứt đoạn) và **File 6/6**, kèm phần **kiểm tra chéo & tư vấn cải tiến**:
-
----
-
-#### File 5/6: `modal-kpi.js`
-```javascript
 window.ModalKPI = {
   currentPeriodId: null,
   tasks: [],
