@@ -1,4 +1,4 @@
-// Kho lưu trữ cục bộ dung lượng lớn bằng IndexedDB (chạy tốt không cần Supabase / Google Drive)
+/ Kho lưu trữ cục bộ dung lượng lớn bằng IndexedDB (chạy tốt không cần Supabase / Google Drive)
 window.LocalVault = {
   DB_NAME: "YKB_EVIDENCE_VAULT",
   STORE_NAME: "files",
@@ -51,6 +51,30 @@ window.LocalVault = {
       const req = tx.objectStore(this.STORE_NAME).get(id);
       req.onsuccess = () => resolve(req.result || null);
       req.onerror = () => resolve(null);
+    });
+  },
+
+  async putVisual(id, dataUrl) {
+    const db = await this.open();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(this.STORE_NAME, "readwrite");
+      tx.objectStore(this.STORE_NAME).put({
+        id,
+        dataUrl,
+        updatedAt: new Date().toISOString()
+      });
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+  },
+
+  async removeVisual(id) {
+    const db = await this.open();
+    return new Promise((resolve) => {
+      const tx = db.transaction(this.STORE_NAME, "readwrite");
+      tx.objectStore(this.STORE_NAME).delete(id);
+      tx.oncomplete = resolve;
+      tx.onerror = () => resolve();
     });
   },
 
