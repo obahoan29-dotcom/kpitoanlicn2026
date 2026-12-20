@@ -13,6 +13,7 @@ window.App = {
     if (this._inited) return;
     this._inited = true;
 
+    this.initTheme();
     window.DataService.init();
 
     const curQ = window.APP_CONFIG.getCurrentQuarterInfo();
@@ -22,12 +23,10 @@ window.App = {
     if (window.ModalKPI) window.ModalKPI.currentPeriodId = curQ.periodId;
     if (window.ApprovalDashboard) window.ApprovalDashboard.filterPeriodId = curQ.periodId;
 
-    // Gắn sự kiện form đăng nhập trước tiên để đảm bảo không bao giờ bị mất sự kiện
     document.getElementById("login-form")?.addEventListener("submit", (e) => this.handleLogin(e));
     document.getElementById("force-pw-form")?.addEventListener("submit", (e) => this.handleForcePassword(e));
     document.getElementById("profile-form")?.addEventListener("submit", (e) => this.saveProfileModal(e));
 
-    // Vẽ trang chủ NGAY LẬP TỨC từ dữ liệu máy
     this.applyVisuals();
     this.renderPortalQuarters();
     this.renderPortalDepts();
@@ -52,6 +51,30 @@ window.App = {
     try { window.AdminPanel?.initViewKpiDropdown?.(); } catch (e) { console.warn(e); }
   },
 
+  initTheme() {
+    const saved = localStorage.getItem("YKB_THEME") || "dark";
+    const isDark = saved !== "light";
+    document.body.classList.toggle("dark-mode", isDark);
+    const btn = document.getElementById("btn-theme-toggle");
+    if (btn) btn.innerText = isDark ? "☀️ Chế độ Sáng" : "🌙 Chế độ Tối";
+  },
+
+  toggleTheme() {
+    const isDark = !document.body.classList.contains("dark-mode");
+    document.body.classList.toggle("dark-mode", isDark);
+    localStorage.setItem("YKB_THEME", isDark ? "dark" : "light");
+    const btn = document.getElementById("btn-theme-toggle");
+    if (btn) btn.innerText = isDark ? "☀️ Chế độ Sáng" : "🌙 Chế độ Tối";
+  },
+
+  togglePwVis(inputId, btnEl) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    const isPw = inp.type === "password";
+    inp.type = isPw ? "text" : "password";
+    if (btnEl) btnEl.innerText = isPw ? "🙈" : "👁️";
+  },
+
   async onCloudSynced() {
     await this.applyVisuals();
     if (!this.currentUser) {
@@ -69,16 +92,20 @@ window.App = {
     const bannerEl = document.getElementById("portal-top-banner");
     const coverEl = document.getElementById("portal-cover-img");
     if (bannerEl) bannerEl.style.backgroundImage = `url('${s.topBannerUrl || window.APP_CONFIG.DEFAULT_BANNER_IMG}')`;
-    if (coverEl) coverEl.src = s.coverPhotoUrl || window.APP_CONFIG.DEFAULT_COVER_IMG;
+    if (coverEl) {
+      coverEl.onerror = () => {
+        if (coverEl.src !== window.APP_CONFIG.DEFAULT_COVER_IMG) {
+          coverEl.src = window.APP_CONFIG.DEFAULT_COVER_IMG;
+        }
+      };
+      coverEl.src = s.coverPhotoUrl || window.APP_CONFIG.DEFAULT_COVER_IMG;
+    }
   },
 
   toggleCoverPhoto() {
     this.coverVisible = !this.coverVisible;
-    document.getElementById("portal-cover-box").classList.toggle("hidden", !this.coverVisible);
-    document.getElementById("btn-toggle-cover").innerText = this.coverVisible ? "🔽 Ẩn ảnh bìa trường" : "🔼 Hiện ảnh bìa trường";
+    document.getElementById("portal-cover-box")?.classList.toggle("hidden", !this.coverVisible);
   },
-
-  toggleTheme() { document.body.classList.toggle("dark-mode"); },
 
   closeModal(id) { document.getElementById(id)?.classList.add("hidden"); },
 
@@ -222,16 +249,18 @@ window.App = {
     document.getElementById("login-modal-title").innerText = `🔐 Đăng nhập — ${user.fullName}`;
     document.getElementById("login-error").classList.add("hidden");
     document.getElementById("dept-member-quick-list").innerHTML = `
-      <div style="background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:9px 11px;font-size:0.88rem">
+      <div style="background:rgba(37,99,235,0.12);border:1px solid rgba(59,130,246,0.4);border-radius:8px;padding:9px 11px;font-size:0.88rem">
         <div><b>Họ và tên:</b> ${user.fullName} &nbsp;|&nbsp; <b>Chức danh:</b> ${user.jobTitle || "Giáo viên"}</div>
         <div><b>Đơn vị:</b> ${dept?.name || ""} &nbsp;|&nbsp; <b>Quyền:</b> ${user.permissionLabel || user.role}</div>
-        <div class="muted" style="font-size:0.8rem;margin-top:3px">Nhập mật khẩu do Admin cấp (Tài khoản mẫu ban đầu có MK: <code>123456</code>).</div>
+        <div class="muted" style="font-size:0.8rem;margin-top:3px">Nhập mật khẩu do Admin cấp (Tài khoản mới/reset mặc định: <code>123456</code>).</div>
       </div>`;
 
     document.getElementById("login-username").value = user.username;
-    document.getElementById("login-password").value = "";
+    const pwInp = document.getElementById("login-password");
+    pwInp.value = "";
+    pwInp.type = "password";
     document.getElementById("dept-login-modal").classList.remove("hidden");
-    setTimeout(() => document.getElementById("login-password").focus(), 40);
+    setTimeout(() => pwInp.focus(), 40);
   },
 
   async openDeptLogin(mode) {
@@ -286,8 +315,10 @@ window.App = {
 
   quickFillLogin(username) {
     document.getElementById("login-username").value = username;
-    document.getElementById("login-password").value = "";
-    document.getElementById("login-password").focus();
+    const pwInp = document.getElementById("login-password");
+    pwInp.value = "";
+    pwInp.type = "password";
+    pwInp.focus();
   },
 
   async handleLogin(e) {
@@ -299,8 +330,8 @@ window.App = {
         document.getElementById("login-username").value,
         document.getElementById("login-password").value
       );
-      this.currentUser = user;
-      this.targetUser = user;
+      this.currentUser = { ...user };
+      this.targetUser = { ...user };
       this.closeModal("dept-login-modal");
       window.DataService.refreshSyncBar();
 
@@ -316,17 +347,21 @@ window.App = {
   },
 
   openForcePasswordModal(isForcedFirstLogin = false) {
-    document.getElementById("new-pw-1").value = "";
-    document.getElementById("new-pw-2").value = "";
+    const p1 = document.getElementById("new-pw-1");
+    const p2 = document.getElementById("new-pw-2");
+    p1.value = ""; p1.type = "password";
+    p2.value = ""; p2.type = "password";
+    document.querySelectorAll("#force-pw-modal .pw-eye-btn").forEach(b => { b.innerText = "👁️"; });
     document.getElementById("force-pw-err").classList.add("hidden");
     const reasonBox = document.getElementById("force-pw-reason");
     if (isForcedFirstLogin) {
-      reasonBox.innerHTML = "⚠️ Đây là lần đăng nhập đầu tiên (hoặc mật khẩu vừa được Admin reset). Bạn <b>bắt buộc phải đổi mật khẩu mới</b> trước khi vào hệ thống!";
+      reasonBox.innerHTML = "⚠️ Đây là lần đăng nhập đầu tiên hoặc mật khẩu vừa được Admin cấp/reset lại. Bạn <b>bắt buộc phải đổi mật khẩu mới (≥ 6 ký tự)</b> trước khi vào hệ thống!";
       reasonBox.classList.remove("hidden");
     } else {
       reasonBox.classList.add("hidden");
     }
     document.getElementById("force-pw-modal").classList.remove("hidden");
+    setTimeout(() => p1.focus(), 50);
   },
 
   openChangePw() { this.openForcePasswordModal(false); },
@@ -349,26 +384,38 @@ window.App = {
     setTimeout(() => document.getElementById("prof-birth-year").focus(), 40);
   },
 
-  async saveProfileModal(e) {
-    e.preventDefault();
+  async saveProfileData(showToast = true) {
     const u = this.targetUser || this.currentUser;
     if (!u) return;
-    const birthRaw = document.getElementById("prof-birth-year").value.trim();
+    const birthRaw = document.getElementById("prof-birth-year")?.value.trim();
     const patch = {
       birthYear: birthRaw ? Number(birthRaw) : null,
-      degree: document.getElementById("prof-degree").value.trim(),
-      hsl: document.getElementById("prof-hsl").value.trim(),
-      emulation: document.getElementById("prof-emulation").value.trim(),
-      assignmentNote: document.getElementById("prof-assignment").value.trim()
+      degree: document.getElementById("prof-degree")?.value.trim() || "",
+      hsl: document.getElementById("prof-hsl")?.value.trim() || "",
+      emulation: document.getElementById("prof-emulation")?.value.trim() || "",
+      assignmentNote: document.getElementById("prof-assignment")?.value.trim() || ""
     };
     const updated = await window.DataService.updateUser(u.id, patch);
     if (updated) {
-      if (this.targetUser?.id === u.id) this.targetUser = updated;
-      if (this.currentUser?.id === u.id) this.currentUser = updated;
+      if (this.targetUser?.id === u.id) this.targetUser = { ...updated };
+      if (this.currentUser?.id === u.id) this.currentUser = { ...updated };
     }
+    if (showToast) {
+      await this.refreshChoiceScores();
+      this.toast("✅ Đã lưu", "success");
+    }
+  },
+
+  async saveProfileModal(e) {
+    e.preventDefault();
+    await this.saveProfileData(true);
+    this.closeModal("profile-modal");
+  },
+
+  async closeProfileModal() {
+    await this.saveProfileData(false);
     this.closeModal("profile-modal");
     await this.refreshChoiceScores();
-    this.toast("✅ Đã lưu Hồ sơ cá nhân (tự động điền vào 6 file Word .docx)!", "success");
   },
 
   cancelForcePassword() {
@@ -383,22 +430,53 @@ window.App = {
 
   async handleForcePassword(e) {
     e.preventDefault();
-    const p1 = document.getElementById("new-pw-1").value;
-    const p2 = document.getElementById("new-pw-2").value;
-    if (p1 !== p2) {
-      document.getElementById("force-pw-err").innerText = "Hai mật khẩu không khớp!";
-      return document.getElementById("force-pw-err").classList.remove("hidden");
-    }
-    await window.DataService.changePassword(this.currentUser.id, p1);
-    this.currentUser.mustChangePassword = false;
-    this.closeModal("force-pw-modal");
-    this.toast("Đã đổi mật khẩu thành công!", "success");
+    const errEl = document.getElementById("force-pw-err");
+    errEl.classList.add("hidden");
 
-    const inChoice = !document.getElementById("choice-modal").classList.contains("hidden");
-    const inKpi = !document.getElementById("kpi-modal").classList.contains("hidden");
-    const inAdmin = !document.getElementById("admin-modal").classList.contains("hidden");
-    if (!inChoice && !inKpi && !inAdmin) {
-      await this.enterMainFlow();
+    const p1 = String(document.getElementById("new-pw-1").value || "");
+    const p2 = String(document.getElementById("new-pw-2").value || "");
+    if (p1.length < 6) {
+      errEl.innerText = "Mật khẩu mới phải có tối thiểu 6 ký tự!";
+      return errEl.classList.remove("hidden");
+    }
+    if (/\s/.test(p1)) {
+      errEl.innerText = "Mật khẩu không được chứa dấu cách!";
+      return errEl.classList.remove("hidden");
+    }
+    if (p1 !== p2) {
+      errEl.innerText = "Hai mật khẩu nhập lại không khớp!";
+      return errEl.classList.remove("hidden");
+    }
+    if (this.currentUser?.mustChangePassword && p1 === window.DataService.DEFAULT_PASSWORD) {
+      errEl.innerText = `Vui lòng đặt mật khẩu mới khác mật khẩu mặc định (${window.DataService.DEFAULT_PASSWORD})!`;
+      return errEl.classList.remove("hidden");
+    }
+
+    const btn = document.getElementById("btn-save-new-pw");
+    if (btn) btn.disabled = true;
+    try {
+      await window.DataService.changePassword(this.currentUser.id, p1);
+      this.currentUser.passwordHash = p1;
+      this.currentUser.mustChangePassword = false;
+      if (this.targetUser?.id === this.currentUser.id) {
+        this.targetUser.passwordHash = p1;
+        this.targetUser.mustChangePassword = false;
+      }
+
+      this.closeModal("force-pw-modal");
+      this.toast("✅ Đã lưu mật khẩu mới!", "success");
+
+      const inChoice = !document.getElementById("choice-modal").classList.contains("hidden");
+      const inKpi = !document.getElementById("kpi-modal").classList.contains("hidden");
+      const inAdmin = !document.getElementById("admin-modal").classList.contains("hidden");
+      if (!inChoice && !inKpi && !inAdmin) {
+        await this.enterMainFlow();
+      }
+    } catch (err) {
+      errEl.innerText = "Lỗi lưu mật khẩu: " + (err.message || err);
+      errEl.classList.remove("hidden");
+    } finally {
+      if (btn) btn.disabled = false;
     }
   },
 
@@ -439,7 +517,7 @@ window.App = {
         : `${this.currentUser.jobTitle || "Giáo viên"} • ${deptName}`;
 
     document.getElementById("choice-user-badge").innerHTML =
-      `👤 <b>${this.currentUser.fullName}</b> (${this.currentUser.username}) &nbsp;•&nbsp; <span style="color:#1d4ed8">${roleDesc}</span>`;
+      `👤 <b>${this.currentUser.fullName}</b> (${this.currentUser.username}) &nbsp;•&nbsp; <span style="color:#60a5fa">${roleDesc}</span>`;
 
     const opt3 = document.getElementById("choice-opt-approve");
     if (opt3) {
@@ -520,6 +598,7 @@ window.App = {
   },
 
   async switchCommon30ToKpi() {
+    await window.CommonCriteria.flushAutoSave?.();
     const pid = window.CommonCriteria.currentPeriodId || this.selectedPeriodId;
     this.selectedPeriodId = pid;
     this.closeModal("common-modal");
@@ -527,7 +606,7 @@ window.App = {
   },
 
   async switchKpiToCommon30() {
-    window.ModalKPI.flushAutoSave?.();
+    await window.ModalKPI.flushAutoSave?.();
     const pid = window.ModalKPI.currentPeriodId || this.selectedPeriodId;
     this.selectedPeriodId = pid;
     window.CommonCriteria.currentPeriodId = pid;
@@ -546,9 +625,15 @@ window.App = {
     await this.openSubModal("approval-modal");
   },
 
-  closeCommonModal() {
+  async closeCommonModal() {
+    await window.CommonCriteria.flushAutoSave?.();
     this.closeModal("common-modal");
     this.refreshChoiceScores();
+  },
+
+  async closeYearlyModal() {
+    await window.YearlySummary.flushAutoSave?.();
+    this.closeModal("yearly-modal");
   },
 
   backFromMain() {
@@ -563,8 +648,10 @@ window.App = {
     }
   },
 
-  logoutToPortal() {
-    window.ModalKPI.flushAutoSave?.();
+  async logoutToPortal() {
+    await window.ModalKPI.flushAutoSave?.();
+    await window.CommonCriteria.flushAutoSave?.();
+    await window.YearlySummary.flushAutoSave?.();
     this.closeModal("choice-modal");
     this.closeModal("profile-modal");
     this.closeModal("kpi-modal");
@@ -659,7 +746,9 @@ window.App = {
   },
 
   async switchTargetUser(user) {
-    window.ModalKPI.flushAutoSave?.();
+    await window.ModalKPI.flushAutoSave?.();
+    await window.CommonCriteria.flushAutoSave?.();
+    await window.YearlySummary.flushAutoSave?.();
     this.targetUser = user;
     ["target-user-select", "choice-target-select", "common-target-select"].forEach(selId => {
       const sel = document.getElementById(selId);
@@ -727,7 +816,7 @@ window.App = {
         const blob = window.PdfGuideViewer.dataUrlToBlob(url);
         const res = await window.mammoth.convertToHtml({ arrayBuffer: await blob.arrayBuffer() });
         body.innerHTML = `
-          <div style="text-align:left;background:#fff;padding:14px;border:1px solid #cbd5e1;border-radius:8px;max-height:58vh;overflow:auto">${res.value}</div>
+          <div style="text-align:left;background:#fff;color:#000;padding:14px;border:1px solid #cbd5e1;border-radius:8px;max-height:58vh;overflow:auto">${res.value}</div>
           <div style="margin-top:10px"><a class="btn btn-primary btn-sm" href="${url}" download="${name}">⬇️ Tải file Word</a></div>`;
       } catch (_) {
         body.innerHTML = `<p>Tệp đính kèm: <b>${name}</b></p><a class="btn btn-primary" href="${url}" download="${name}">⬇️ Tải xuống</a>`;
