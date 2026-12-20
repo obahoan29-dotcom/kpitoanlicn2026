@@ -1,3 +1,12 @@
+
+viết tiếp
+2:26 PM
+Tiếp theo là **File 5/6** (viết lại đầy đủ từ đầu để bạn copy trọn vẹn không bị đứt đoạn) và **File 6/6**, kèm phần **kiểm tra chéo & tư vấn cải tiến**:
+
+---
+
+#### File 5/6: `modal-kpi.js`
+```javascript
 window.ModalKPI = {
   currentPeriodId: null,
   tasks: [],
@@ -7,6 +16,10 @@ window.ModalKPI = {
   isPeriodLockedForUser: false,
   hiddenCols: new Set([2, 5, 7, 9]),
   guideOpen: false,
+  _autoSaveTimer: null,
+  _pendingHintSync: false,
+  _dirty: false,
+  _unloadBound: false,
 
   COLUMNS_META: [
     { idx: 1, label: "STT" },
@@ -66,7 +79,66 @@ window.ModalKPI = {
       if (colMenu && !colMenu.contains(e.target) && e.target !== colBtn) colMenu.classList.add("hidden");
     });
 
+    if (!this._unloadBound) {
+      this._unloadBound = true;
+      window.addEventListener("beforeunload", () => this.flushAutoSave());
+    }
+
     this.initColumnResizers();
+  },
+
+  scheduleAutoSave(opts = {}) {
+    this._dirty = true;
+    if (opts.syncHints) this._pendingHintSync = true;
+    if (this._autoSaveTimer) clearTimeout(this._autoSaveTimer);
+    this._autoSaveTimer = setTimeout(() => {
+      this._autoSaveTimer = null;
+      this.persistKpiData(false);
+    }, 450);
+  },
+
+  flushAutoSave() {
+    if (this._autoSaveTimer) {
+      clearTimeout(this._autoSaveTimer);
+      this._autoSaveTimer = null;
+    }
+    if (this._dirty) {
+      this.persistKpiData(false);
+    }
+  },
+
+  async persistKpiData(showToast = false) {
+    if (!window.App?.targetUser || !this.currentPeriodId) return;
+    if (!this.isAdminUser() && this.isPeriodLockedForUser) {
+      this._dirty = false;
+      return;
+    }
+
+    if (this._pendingHintSync && this.isAdminUser()) {
+      this._pendingHintSync = false;
+      await window.DataService.saveKpiHints(this.adminHints);
+    }
+
+    const sum = this.recalcSummary();
+    await window.DataService.saveUserTasks(window.App.targetUser.id, this.tasks);
+    await window.DataService.savePeriodKPI(window.App.targetUser.id, this.currentPeriodId, {
+      entries: this.entries,
+      totalB: sum.totalB,
+      totalBDept: sum.totalBDept,
+      totalBPrin: sum.totalBPrin,
+      byAxis: sum.byAxis,
+      ...this.periodMeta,
+      updatedAt: new Date().toISOString()
+    });
+    this._dirty = false;
+
+    if (showToast) {
+      window.App.toast("Đã lưu dữ liệu thành công!", "success");
+      window.App.refreshChoiceScores();
+      if (window.YearlySummary && !document.getElementById("yearly-modal").classList.contains("hidden")) {
+        window.YearlySummary.render();
+      }
+    }
   },
 
   renderColToggleMenu() {
@@ -92,7 +164,7 @@ window.ModalKPI = {
       const hide = this.hiddenCols.has(c);
       table.querySelectorAll(`[data-col="${c}"]`).forEach(el => el.classList.toggle("col-hidden", hide));
     }
-    setTimeout(() => this.autoGrowAll(), 25);
+    requestAnimationFrame(() => this.autoGrowAll());
   },
 
   initColumnResizers() {
@@ -171,6 +243,11 @@ window.ModalKPI = {
   },
 
   async open(periodId) {
+    const kpiModalEl = document.getElementById("kpi-modal");
+    if (kpiModalEl && !kpiModalEl.classList.contains("hidden")) {
+      this.flushAutoSave();
+    }
+
     document.getElementById("kpi-period-dropdown")?.classList.add("hidden");
     document.getElementById("col-toggle-menu")?.classList.add("hidden");
     document.getElementById("kpi-guide-dropdown")?.classList.add("hidden");
@@ -189,6 +266,8 @@ window.ModalKPI = {
       principalApproved: Boolean(saved.principalApproved),
       principalApprovedBy: saved.principalApprovedBy || ""
     };
+    this._dirty = false;
+    this._pendingHintSync = false;
 
     this.isPeriodLockedForUser = Boolean(locks[this.currentPeriodId]) && !this.isAdminUser();
 
@@ -201,8 +280,7 @@ window.ModalKPI = {
     this.renderApprovalBar();
     this.renderTable();
     this.applyColumnVisibility();
-    document.getElementById("kpi-modal").classList.remove("hidden");
-    setTimeout(() => this.autoGrowAll(), 35);
+    kpiModalEl.classList.remove("hidden");
   },
 
   renderApprovalBar() {
@@ -247,18 +325,7 @@ window.ModalKPI = {
       if (!e.prinLocked) this.periodMeta.principalApproved = false;
     }
 
-    const sum = this.recalcSummary();
-    await window.DataService.saveUserTasks(window.App.targetUser.id, this.tasks);
-    await window.DataService.savePeriodKPI(window.App.targetUser.id, this.currentPeriodId, {
-      entries: this.entries,
-      totalB: sum.totalB,
-      totalBDept: sum.totalBDept,
-      totalBPrin: sum.totalBPrin,
-      byAxis: sum.byAxis,
-      ...this.periodMeta,
-      updatedAt: new Date().toISOString()
-    });
-
+    await this.persistKpiData(false);
     const isNowLocked = level === "dept" ? e.deptLocked : e.prinLocked;
     window.App.toast(isNowLocked ? `🔒 Đã duyệt hàng ${idx + 1}!` : `🔓 Đã bỏ duyệt hàng ${idx + 1}!`, "success");
     this.renderApprovalBar();
@@ -275,7 +342,6 @@ window.ModalKPI = {
       return window.App.toast("Hiệu trưởng đã duyệt, Tổ không thể bỏ duyệt!", "error");
     }
 
-    const sum = this.recalcSummary();
     if (level === "dept") {
       const next = !this.periodMeta.deptApproved;
       this.periodMeta.deptApproved = next;
@@ -301,16 +367,7 @@ window.ModalKPI = {
       });
     }
 
-    await window.DataService.saveUserTasks(window.App.targetUser.id, this.tasks);
-    await window.DataService.savePeriodKPI(window.App.targetUser.id, this.currentPeriodId, {
-      entries: this.entries,
-      totalB: sum.totalB,
-      totalBDept: sum.totalBDept,
-      totalBPrin: sum.totalBPrin,
-      byAxis: sum.byAxis,
-      ...this.periodMeta,
-      updatedAt: new Date().toISOString()
-    });
+    await this.persistKpiData(false);
     window.App.toast("Đã cập nhật trạng thái duyệt KPI 70đ!", "success");
     await this.open(this.currentPeriodId);
     window.App.refreshChoiceScores();
@@ -341,6 +398,7 @@ window.ModalKPI = {
       });
     });
     this.adminHints = hints;
+    this._pendingHintSync = false;
     await window.DataService.saveKpiHints(hints);
     if (showToast) {
       window.App.toast("📢 Đã đồng bộ toàn bộ gợi ý Cột 10 & Cột 11 sang mọi giáo viên!", "success");
@@ -348,6 +406,7 @@ window.ModalKPI = {
   },
 
   close() {
+    this.flushAutoSave();
     document.getElementById("kpi-modal").classList.add("hidden");
   },
 
@@ -361,11 +420,11 @@ window.ModalKPI = {
     });
     this.renderTable();
     this.applyColumnVisibility();
-    setTimeout(() => {
-      this.autoGrowAll();
+    this.scheduleAutoSave();
+    requestAnimationFrame(() => {
       const tbody = document.getElementById("kpi-14-tbody");
       tbody?.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 30);
+    });
   },
 
   autoGrow(el) {
@@ -515,15 +574,15 @@ window.ModalKPI = {
           <span>${mult}%×(</span>${fracsHtml}<span>)/${validFracs.length}</span>
         </span>`;
     } else if (adminFormulaObj.text) {
-      formulaHtml = `<span class="hint-admin-text"><i>${this.esc(adminFormulaObj.text)}</i></span>`;
+      formulaHtml = `<span class="hint-admin-text" style="font-size:10.5px;color:#64748b"><i>${this.esc(adminFormulaObj.text)}</i></span>`;
     } else {
       return "";
     }
 
     return `
-      <div class="hint-admin-view" style="padding:2px 6px">
-        <span style="display:flex;align-items:center;gap:3px;flex-wrap:nowrap">
-          <span style="font-size:12px;color:#64748b">💡</span>
+      <div class="hint-admin-view hint-admin-col11">
+        <span style="display:flex;align-items:center;gap:2px;flex-wrap:nowrap">
+          <span style="font-size:10px;color:#94a3b8">💡</span>
           ${formulaHtml}
         </span>
         ${rowLockedForUser ? "" : `<button type="button" class="hint-copy-btn" title="Chép phân số gợi ý" onclick="ModalKPI.copyAdminFormula(${idx}, '${subKey}')">📋 Chép</button>`}
@@ -538,7 +597,7 @@ window.ModalKPI = {
 
     if (!this.tasks.length) {
       tbody.innerHTML = `<tr><td colspan="17" class="text-center" style="padding:28px;font-size:1.05rem">
-        Chưa có đầu việc cho tài khoản này. Hãy bấm <b>📤 File mẫu 02</b> hoặc chọn <b>-- Mẫu QĐ 195 --</b> trên thanh công cụ để hiển thị bảng 16 cột!
+        Chưa có đầu việc cho tài khoản này. Hãy bấm <b>📤 Upload Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao</b> hoặc chọn <b>-- Mẫu QĐ 195 --</b> trên thanh công cụ để hiển thị bảng 16 cột!
       </td></tr>`;
       this.recalcSummary();
       return;
@@ -730,11 +789,11 @@ window.ModalKPI = {
     this.recalcSummary();
   },
 
-  async onAdminHintInput(el, idx, subKey) {
+  onAdminHintInput(el, idx, subKey) {
     this.adminHints[idx] = this.adminHints[idx] || {};
     this.adminHints[idx][subKey] = el.value;
-    await window.DataService.saveKpiHints(this.adminHints);
     this.updateCol9Merged(idx);
+    this.scheduleAutoSave({ syncHints: true });
   },
 
   onTeacherHintInput(el, idx, subKey) {
@@ -744,6 +803,7 @@ window.ModalKPI = {
     e[subKey + "Hint"] = el.value;
     this.markEdited(el, key, subKey + "Hint");
     this.updateCol9Merged(idx);
+    this.scheduleAutoSave();
   },
 
   copyAdminHint(idx, subKey) {
@@ -771,10 +831,10 @@ window.ModalKPI = {
     e[subKey + "Fracs"] = JSON.parse(JSON.stringify(adminF.fracs || [{ num: "", den: "" }]));
     this.renderTable();
     this.applyColumnVisibility();
-    setTimeout(() => this.autoGrowAll(), 20);
+    this.scheduleAutoSave();
   },
 
-  async onFracInput(inputEl, idx, subKey, fIdx, part) {
+  onFracInput(inputEl, idx, subKey, fIdx, part) {
     const clean = inputEl.value.replace(/,/g, ".").replace(/[^0-9.]/g, "");
     if (clean !== inputEl.value) inputEl.value = clean;
 
@@ -816,11 +876,14 @@ window.ModalKPI = {
     this.updateRowCalculatedCells(idx);
 
     if (this.isAdminUser()) {
-      await this.syncAdminSingleFormulaHint(idx, subKey, e);
+      this.stageAdminSingleFormulaHint(idx, subKey, e);
+      this.scheduleAutoSave({ syncHints: true });
+    } else {
+      this.scheduleAutoSave();
     }
   },
 
-  async syncAdminSingleFormulaHint(idx, subKey, e) {
+  stageAdminSingleFormulaHint(idx, subKey, e) {
     const mult = Number(e[subKey + "Mult"] ?? 90);
     const fracs = e[subKey + "Fracs"] || [];
     const text = window.KPICalculator.formatFractionsFormula(mult, fracs);
@@ -834,10 +897,9 @@ window.ModalKPI = {
     } else {
       delete this.adminHints[idx][subKey + "Formula"];
     }
-    await window.DataService.saveKpiHints(this.adminHints);
   },
 
-  async onMultInput(inputEl, idx, subKey) {
+  onMultInput(inputEl, idx, subKey) {
     const clean = inputEl.value.replace(/,/g, ".").replace(/[^0-9.]/g, "");
     if (clean !== inputEl.value) inputEl.value = clean;
     this.autoFitNumInput(inputEl, 30);
@@ -848,11 +910,14 @@ window.ModalKPI = {
     this.markEdited(inputEl, key, subKey + "Fracs");
     this.updateRowCalculatedCells(idx);
     if (this.isAdminUser()) {
-      await this.syncAdminSingleFormulaHint(idx, subKey, e);
+      this.stageAdminSingleFormulaHint(idx, subKey, e);
+      this.scheduleAutoSave({ syncHints: true });
+    } else {
+      this.scheduleAutoSave();
     }
   },
 
-  async toggleMult90100(idx, subKey) {
+  toggleMult90100(idx, subKey) {
     const t = this.tasks[idx];
     const key = t.code || `ROW_${idx}`;
     const e = this.ensureEntryNormalized(key, t.storageNote);
@@ -868,7 +933,10 @@ window.ModalKPI = {
     this.markEdited(inp, key, subKey + "Fracs");
     this.updateRowCalculatedCells(idx);
     if (this.isAdminUser()) {
-      await this.syncAdminSingleFormulaHint(idx, subKey, e);
+      this.stageAdminSingleFormulaHint(idx, subKey, e);
+      this.scheduleAutoSave({ syncHints: true });
+    } else {
+      this.scheduleAutoSave();
     }
   },
 
@@ -921,6 +989,7 @@ window.ModalKPI = {
     e[field + "Manual"] = true;
     this.markEdited(inp, key, field);
     this.recalcSummary();
+    this.scheduleAutoSave();
   },
 
   onTaskFieldChange(el, idx, field, tag) {
@@ -935,6 +1004,7 @@ window.ModalKPI = {
     }
     this.markEdited(el, key, tag || field);
     this.recalcSummary();
+    this.scheduleAutoSave();
   },
 
   onFocusChange(el, idx, checked) {
@@ -942,6 +1012,7 @@ window.ModalKPI = {
     const key = this.tasks[idx].code || `ROW_${idx}`;
     this.markEdited(el, key, "code");
     this.recalcSummary();
+    this.scheduleAutoSave();
   },
 
   onPtsChange(el, idx) {
@@ -949,6 +1020,7 @@ window.ModalKPI = {
     const key = this.tasks[idx].code || `ROW_${idx}`;
     this.markEdited(el, key, "points");
     this.updateRowCalculatedCells(idx);
+    this.scheduleAutoSave();
   },
 
   getEvIcon(ev) {
@@ -983,6 +1055,7 @@ window.ModalKPI = {
     const e = this.ensureEntryNormalized(key);
     e.storageLoc = val;
     this.markEdited(el, key, "loc");
+    this.scheduleAutoSave();
   },
 
   async handleUpload(fileInput, key) {
@@ -1012,6 +1085,7 @@ window.ModalKPI = {
     document.getElementById(`ev-list-${this.safeId(key)}`).innerHTML = this.renderEvChips(key, e.evidences, rowLocked);
     this.markEdited(fileInput.closest("td"), key, "ev");
     fileInput.value = "";
+    await this.persistKpiData(false);
     window.App.toast(
       driveCount > 0
         ? `✅ Đã lưu & đẩy ${driveCount}/${files.length} file lên Drive (minh_chung_ykb122026\\${targetUser.fullName})!`
@@ -1028,6 +1102,7 @@ window.ModalKPI = {
       window.StorageDual.trashDriveFile(removed.driveFileId);
     }
     document.getElementById(`ev-list-${this.safeId(key)}`).innerHTML = this.renderEvChips(key, e.evidences, false);
+    this.scheduleAutoSave();
   },
 
   async quickFillAll(pct) {
@@ -1059,7 +1134,7 @@ window.ModalKPI = {
     }
     this.renderTable();
     this.applyColumnVisibility();
-    setTimeout(() => this.autoGrowAll(), 25);
+    await this.persistKpiData(false);
     if (skipped > 0) window.App.toast(`Đã điền nhanh các dòng chưa khóa (bỏ qua ${skipped} dòng đã khóa 🔒).`, "");
   },
 
@@ -1139,25 +1214,14 @@ window.ModalKPI = {
     if (!this.isAdminUser() && this.isPeriodLockedForUser) {
       return window.App.toast("Kỳ này đã bị Admin khóa!", "error");
     }
-    const sum = this.recalcSummary();
+    if (this._autoSaveTimer) {
+      clearTimeout(this._autoSaveTimer);
+      this._autoSaveTimer = null;
+    }
     if (this.isAdminUser()) {
       await this.updateAdminHints(false);
     }
-    await window.DataService.saveUserTasks(window.App.targetUser.id, this.tasks);
-    await window.DataService.savePeriodKPI(window.App.targetUser.id, this.currentPeriodId, {
-      entries: this.entries,
-      totalB: sum.totalB,
-      totalBDept: sum.totalBDept,
-      totalBPrin: sum.totalBPrin,
-      byAxis: sum.byAxis,
-      ...this.periodMeta,
-      updatedAt: new Date().toISOString()
-    });
-    window.App.toast(`Đã lưu bảng 16 cột (Tự: ${sum.totalB.toFixed(2)} | Tổ: ${sum.totalBDept.toFixed(2)} | HT: ${sum.totalBPrin.toFixed(2)})!`, "success");
-    window.App.refreshChoiceScores();
-    if (window.YearlySummary && !document.getElementById("yearly-modal").classList.contains("hidden")) {
-      window.YearlySummary.render();
-    }
+    await this.persistKpiData(true);
   },
 
   safeId(str) { return String(str).replace(/[^a-zA-Z0-9_-]/g, "_"); },
