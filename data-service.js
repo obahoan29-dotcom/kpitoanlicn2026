@@ -325,7 +325,13 @@ window.DataService = {
 
   _syncCloudBackground(promise) {
     if (!promise || typeof promise.then !== "function") return;
-    promise.catch(err => console.warn("Background cloud sync warning:", err));
+    // Supabase JS v2 trả về Thenable (không có .catch trực tiếp) -> bọc Promise.resolve() để không bao giờ lỗi
+    Promise.resolve(promise).then(
+      (res) => {
+        if (res?.error) console.warn("Background cloud sync error:", res.error);
+      },
+      (err) => console.warn("Background cloud sync warning:", err)
+    );
   },
 
   async _syncSettingsRow(returnResult = false) {
