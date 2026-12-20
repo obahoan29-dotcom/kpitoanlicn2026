@@ -102,6 +102,10 @@ window.AdminPanel = {
     const isSupreme = window.App.currentUser.isSupremeAdmin || window.App.currentUser.permissionLabel === "Tối cao" || window.App.currentUser.username === "admin";
     const cloudOn = window.DataService.cloudReady;
 
+    const newsManagerHtml = window.PortalNews?.renderAdminMiniManagerHtml
+      ? await window.PortalNews.renderAdminMiniManagerHtml()
+      : `<div class="notice-amber" style="margin-bottom:10px">⚠️ Chưa nạp được file <code>portal-news.js</code>. Hãy kiểm tra file <code>portal-news.js</code> đã nằm cùng thư mục với <code>index.html</code> chưa.</div>`;
+
     const cloudBannerText = isSupreme
       ? (cloudOn
           ? `🟢 <b>Đang đồng bộ Cloud Supabase (<code>${this.esc(window.APP_CONFIG.SUPABASE_URL.replace("https://", ""))}</code>) + Google Drive GAS</b> — Dùng chung 80+ GV`
@@ -282,6 +286,8 @@ window.AdminPanel = {
           `}
         </div>
       </div>
+
+      ${newsManagerHtml}
 
       <div class="admin-grid">
         <div class="admin-card">
