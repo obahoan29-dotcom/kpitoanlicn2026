@@ -99,7 +99,9 @@ window.ModalKPI = {
   },
 
   async persistKpiData(showToast = false) {
-    if (!window.App?.targetUser || !this.currentPeriodId) return;
+    const userId = window.App?.targetUser?.id;
+    const periodId = this.currentPeriodId;
+    if (!userId || !periodId) return;
     if (!this.isAdminUser() && this.isPeriodLockedForUser) {
       this._dirty = false;
       return;
@@ -107,20 +109,26 @@ window.ModalKPI = {
 
     if (this._pendingHintSync && this.isAdminUser()) {
       this._pendingHintSync = false;
-      await window.DataService.saveKpiHints(this.adminHints);
+      window.DataService.saveKpiHints(this.adminHints);
     }
 
     const sum = this.recalcSummary();
-    await window.DataService.saveUserTasks(window.App.targetUser.id, this.tasks);
-    await window.DataService.savePeriodKPI(window.App.targetUser.id, this.currentPeriodId, {
-      entries: this.entries,
-      totalB: sum.totalB,
-      totalBDept: sum.totalBDept,
-      totalBPrin: sum.totalBPrin,
-      byAxis: sum.byAxis,
-      ...this.periodMeta,
-      updatedAt: new Date().toISOString()
-    });
+    const tasksSnap = this.tasks;
+    const entriesSnap = this.entries;
+    const metaSnap = { ...this.periodMeta };
+
+    await Promise.all([
+      window.DataService.saveUserTasks(userId, tasksSnap),
+      window.DataService.savePeriodKPI(userId, periodId, {
+        entries: entriesSnap,
+        totalB: sum.totalB,
+        totalBDept: sum.totalBDept,
+        totalBPrin: sum.totalBPrin,
+        byAxis: sum.byAxis,
+        ...metaSnap,
+        updatedAt: new Date().toISOString()
+      })
+    ]);
     this._dirty = false;
 
     if (showToast) {
