@@ -97,6 +97,8 @@ window.AdminPanel = {
     const settings = await window.DataService.getSettings();
     const guidePdfsMap = settings.guidePdfs || {};
     const gasUrl = settings.gasDriveWebhookUrl || window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL || "";
+    const bannerPreviewUrl = settings.topBannerUrl || "";
+    const coverPreviewUrl = settings.coverPhotoUrl || "";
     const isSupreme = window.App.currentUser.isSupremeAdmin || window.App.currentUser.permissionLabel === "Tối cao" || window.App.currentUser.username === "admin";
     const cloudOn = window.DataService.cloudReady;
 
@@ -306,17 +308,25 @@ window.AdminPanel = {
         <div class="admin-card">
           <h3>🖼️ Đổi Banner Top, Ảnh Bìa &amp; 4 Quý KPI</h3>
           <div style="margin-bottom:7px;padding:7px;background:#eff6ff;border-radius:7px;font-size:0.82rem">
-            <b>Banner Top:</b>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+              <b>Banner Top:</b>
+              ${bannerPreviewUrl ? `<img src="${this.esc(bannerPreviewUrl)}" alt="Banner" style="height:26px;width:72px;object-fit:cover;border-radius:4px;border:1px solid #93c5fd" />` : `<span class="muted">Mặc định</span>`}
+            </div>
             <div class="btn-group" style="margin-top:4px">
               <label class="btn btn-primary btn-xs btn-file">📤 Upload <input type="file" accept="image/*" hidden onchange="AdminPanel.uploadVisual(this, 'topBannerUrl', 1600)" /></label>
-              <button class="btn btn-outline btn-xs" onclick="AdminPanel.resetVisual('topBannerUrl')">Mặc định</button>
+              <button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.setVisualUrlPrompt('topBannerUrl', 'Banner Top')">🔗 Link URL</button>
+              <button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.resetVisual('topBannerUrl')">Mặc định</button>
             </div>
           </div>
           <div style="margin-bottom:8px;padding:7px;background:#ecfdf5;border-radius:7px;font-size:0.82rem">
-            <b>Ảnh Bìa Trường:</b>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
+              <b>Ảnh Bìa Trường:</b>
+              ${coverPreviewUrl ? `<img src="${this.esc(coverPreviewUrl)}" alt="Ảnh bìa" style="height:26px;width:72px;object-fit:cover;border-radius:4px;border:1px solid #6ee7b7" />` : `<span class="muted">Mặc định</span>`}
+            </div>
             <div class="btn-group" style="margin-top:4px">
               <label class="btn btn-success btn-xs btn-file">📤 Upload <input type="file" accept="image/*" hidden onchange="AdminPanel.uploadVisual(this, 'coverPhotoUrl', 1400)" /></label>
-              <button class="btn btn-outline btn-xs" onclick="AdminPanel.resetVisual('coverPhotoUrl')">Mặc định</button>
+              <button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.setVisualUrlPrompt('coverPhotoUrl', 'Ảnh Bìa Trường')">🔗 Link URL</button>
+              <button type="button" class="btn btn-outline btn-xs" onclick="AdminPanel.resetVisual('coverPhotoUrl')">Mặc định</button>
             </div>
           </div>
           <div class="btn-group" style="margin-bottom:6px">
@@ -689,19 +699,61 @@ window.AdminPanel = {
   },
 
   async uploadVisual(inp, fieldKey, maxW) {
-    const file = inp.files[0];
+    const file = inp.files?.[0];
     if (!file) return;
-    const compressed = await window.StorageDual.compressImage(file, maxW, 0.78);
-    const url = await window.StorageDual.fileToBase64(compressed);
-    await window.DataService.saveVisualSettings({ [fieldKey]: url });
+    try {
+      window.App.toast("⏳ Đang nén và lưu hình ảnh...", "");
+      const dataUrl = await window.StorageDual.compressImageToDataUrl(file, maxW, 0.78, 220000);
+      window.DataService._visualDirtyInSession = true;
+      const syncRes = await window.DataService.saveVisualSettings({ [fieldKey]: dataUrl });
+
+      if (fieldKey === "coverPhotoUrl") {
+        window.App.coverVisible = true;
+        document.getElementById("portal-cover-box")?.classList.remove("hidden");
+        const toggleBtn = document.getElementById("btn-toggle-cover");
+        if (toggleBtn) toggleBtn.innerText = "🔽 Ẩn ảnh bìa trường";
+      }
+
+      await window.App.applyVisuals();
+      await this.render();
+
+      if (window.DataService.cloudReady && syncRes && !syncRes.synced) {
+        window.App.toast("⚠️ Đã hiển thị tại máy, nhưng chưa đồng bộ được lên Supabase!", "error");
+      } else {
+        window.App.toast("✅ Đã lưu & hiển thị hình ảnh ngay lập tức!", "success");
+      }
+    } catch (err) {
+      console.error(err);
+      window.App.toast("❌ Lỗi upload ảnh: " + (err.message || err), "error");
+    } finally {
+      inp.value = "";
+    }
+  },
+
+  async setVisualUrlPrompt(fieldKey, label) {
+    const settings = await window.DataService.getSettings();
+    const cur = settings[fieldKey] || "";
+    const val = prompt(`Dán đường dẫn ảnh (URL công khai / Supabase Storage / ./cover.jpg) cho ${label}:`, cur && !cur.startsWith("data:") ? cur : "");
+    if (val === null) return;
+    const clean = val.trim();
+    window.DataService._visualDirtyInSession = true;
+    await window.DataService.saveVisualSettings({ [fieldKey]: clean });
+    if (fieldKey === "coverPhotoUrl") {
+      window.App.coverVisible = true;
+      document.getElementById("portal-cover-box")?.classList.remove("hidden");
+      const toggleBtn = document.getElementById("btn-toggle-cover");
+      if (toggleBtn) toggleBtn.innerText = "🔽 Ẩn ảnh bìa trường";
+    }
     await window.App.applyVisuals();
-    window.App.toast("Đã cập nhật hình ảnh!", "success");
-    inp.value = "";
+    await this.render();
+    window.App.toast("✅ Đã cập nhật link hình ảnh!", "success");
   },
 
   async resetVisual(fieldKey) {
+    window.DataService._visualDirtyInSession = true;
     await window.DataService.saveVisualSettings({ [fieldKey]: "" });
     await window.App.applyVisuals();
+    await this.render();
     window.App.toast("Đã khôi phục mặc định!", "success");
   },
 
