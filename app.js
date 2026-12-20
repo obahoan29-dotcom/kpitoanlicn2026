@@ -11,7 +11,6 @@ window.App = {
   async init() {
     window.DataService.init();
 
-    // TỰ ĐỘNG CHỌN QUÝ CHỨA THỜI GIAN HIỆN TẠI
     const curQ = window.APP_CONFIG.getCurrentQuarterInfo();
     this.selectedQuarterId = curQ.quarterId;
     this.selectedPeriodId = curQ.periodId;
@@ -207,7 +206,6 @@ window.App = {
   async openDeptLogin(mode) {
     this.openedViaAdminBtn = (mode === "ADMIN_SUPREME");
     const users = await window.DataService.getUsers();
-    // Bỏ tên nhắc Nguyễn Chí Thanh (thanhnc2026) khỏi popup Đăng nhập Quản trị (vẫn giữ tài khoản ở Ban Giám hiệu)
     const adminUsers = users.filter(u =>
       u.role === "admin" && !u.isPrincipal && u.username.toLowerCase() !== "thanhnc2026"
     );
@@ -447,7 +445,6 @@ window.App = {
     await window.ModalKPI.open(this.selectedPeriodId);
   },
 
-  // CHUYỂN QUA LẠI TRỰC TIẾP GIỮA MODAL 30 ĐIỂM <-> MODAL 70 ĐIỂM
   async switchCommon30ToKpi() {
     const pid = window.CommonCriteria.currentPeriodId || this.selectedPeriodId;
     this.selectedPeriodId = pid;
@@ -602,14 +599,67 @@ window.App = {
     }
   },
 
-  openEvidenceModal(name, url, mimeType) {
+  async openEvidenceModal(name, url, mimeType, ev = null) {
     document.getElementById("preview-title").innerText = `Minh chứng: ${name}`;
     const body = document.getElementById("preview-body");
-    if (!url) body.innerHTML = `<p class="muted">Không tìm thấy tệp minh chứng.</p>`;
-    else if (mimeType.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif)/i.test(name) || url.startsWith("data:image")) {
-      body.innerHTML = `<img src="${url}" style="max-width:100%;max-height:66vh;border-radius:8px" /><br/><br/><a class="btn btn-primary" href="${url}" download="${name}">⬇️ Tải xuống</a>`;
+    const lowerName = String(name || "").toLowerCase();
+    const lowerMime = String(mimeType || "").toLowerCase();
+    const driveView = ev?.drivePreviewUrl || (url && url.includes("drive.google.com") ? window.PdfGuideViewer?.toEmbedDriveUrl(url) : "");
+
+    if (!url) {
+      body.innerHTML = `<p class="muted">Không tìm thấy tệp minh chứng.</p>`;
+    } else if (lowerMime.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif|bmp)$/i.test(lowerName) || url.startsWith("data:image")) {
+      body.innerHTML = `
+        <img src="${url}" style="max-width:100%;max-height:64vh;border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.18)" />
+        <div class="btn-group" style="justify-content:center;margin-top:12px">
+          <a class="btn btn-primary btn-sm" href="${url}" download="${name}">⬇️ Tải ảnh</a>
+          ${ev?.driveUrl ? `<a class="btn btn-outline btn-sm" href="${ev.driveUrl}" target="_blank">🔗 Mở trên Drive</a>` : ""}
+        </div>`;
+    } else if (lowerMime.startsWith("video/") || /\.(mp4|mov|webm|avi|mkv)$/i.test(lowerName) || url.startsWith("data:video")) {
+      if (url.includes("drive.google.com")) {
+        body.innerHTML = `<iframe src="${driveView}" style="width:100%;height:64vh;border:none;border-radius:8px" allow="autoplay"></iframe>`;
+      } else {
+        body.innerHTML = `
+          <video src="${url}" controls style="max-width:100%;max-height:64vh;border-radius:8px;background:#000"></video>
+          <div class="btn-group" style="justify-content:center;margin-top:12px">
+            <a class="btn btn-primary btn-sm" href="${url}" download="${name}">⬇️ Tải video</a>
+            ${ev?.driveUrl ? `<a class="btn btn-outline btn-sm" href="${ev.driveUrl}" target="_blank">🔗 Mở trên Drive</a>` : ""}
+          </div>`;
+      }
+    } else if (lowerMime === "application/pdf" || /\.pdf$/i.test(lowerName) || url.startsWith("data:application/pdf")) {
+      let frameSrc = driveView || url;
+      if (url.startsWith("data:application/pdf") && window.PdfGuideViewer) {
+        frameSrc = window.PdfGuideViewer.dataUrlToBlobUrl(url, "ev_" + name);
+      }
+      body.innerHTML = `
+        <iframe src="${frameSrc}" style="width:100%;height:64vh;border:none;border-radius:8px;background:#525659"></iframe>
+        <div class="btn-group" style="justify-content:center;margin-top:10px">
+          <a class="btn btn-primary btn-sm" href="${frameSrc}" download="${name}" target="_blank">⬇️ Tải PDF</a>
+          ${ev?.driveUrl ? `<a class="btn btn-outline btn-sm" href="${ev.driveUrl}" target="_blank">🔗 Mở trên Drive</a>` : ""}
+        </div>`;
+    } else if (driveView) {
+      body.innerHTML = `
+        <iframe src="${driveView}" style="width:100%;height:64vh;border:none;border-radius:8px"></iframe>
+        <div class="btn-group" style="justify-content:center;margin-top:10px">
+          <a class="btn btn-primary btn-sm" href="${ev?.driveUrl || url}" target="_blank">🔗 Mở trên Google Drive</a>
+        </div>`;
+    } else if (/\.(docx)$/i.test(lowerName) && url.startsWith("data:") && typeof window.mammoth !== "undefined" && window.PdfGuideViewer) {
+      try {
+        const blob = window.PdfGuideViewer.dataUrlToBlob(url);
+        const res = await window.mammoth.convertToHtml({ arrayBuffer: await blob.arrayBuffer() });
+        body.innerHTML = `
+          <div style="text-align:left;background:#fff;padding:14px;border:1px solid #cbd5e1;border-radius:8px;max-height:58vh;overflow:auto">${res.value}</div>
+          <div style="margin-top:10px"><a class="btn btn-primary btn-sm" href="${url}" download="${name}">⬇️ Tải file Word</a></div>`;
+      } catch (_) {
+        body.innerHTML = `<p>Tệp đính kèm: <b>${name}</b></p><a class="btn btn-primary" href="${url}" download="${name}">⬇️ Tải xuống</a>`;
+      }
     } else {
-      body.innerHTML = `<p>Tệp đính kèm: <b>${name}</b></p><a class="btn btn-primary" href="${url}" download="${name}" target="_blank">⬇️ Mở / Tải xuống</a>`;
+      body.innerHTML = `
+        <p>Tệp đính kèm: <b>${name}</b></p>
+        <div class="btn-group" style="justify-content:center">
+          <a class="btn btn-primary btn-sm" href="${url}" download="${name}" target="_blank">⬇️ Mở / Tải xuống</a>
+          ${ev?.driveUrl ? `<a class="btn btn-outline btn-sm" href="${ev.driveUrl}" target="_blank">🔗 Mở trên Drive</a>` : ""}
+        </div>`;
     }
     document.getElementById("preview-modal").classList.remove("hidden");
   },
