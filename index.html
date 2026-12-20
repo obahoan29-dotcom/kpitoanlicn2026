@@ -44,12 +44,13 @@
             <div class="banner-sub">Năm học 2026–2027 • Chuẩn NĐ 233/2026/NĐ-CP</div>
             <div class="banner-pills">
               <button class="pill-btn" onclick="App.openGuideOnly()">📖 Xem hướng dẫn chấm KPI</button>
-              <button id="btn-theme-toggle" class="pill-btn" onclick="App.toggleTheme()">☀️ Chế độ Sáng</button>
+              <button id="btn-theme-toggle" class="pill-btn" onclick="App.toggleThemeMenu(event)">🎨 Giao diện hiển thị: Nền tối ▾</button>
             </div>
           </div>
         </div>
       </div>
     </header>
+    <div id="theme-picker-menu" class="dropdown-menu hidden" style="min-width:230px"></div>
 
     <section class="portal-card hero-cover-card">
       <div id="portal-cover-box" class="cover-img-wrap">
@@ -65,7 +66,7 @@
       </div>
     </section>
 
-    <section class="portal-card selector-card">
+    <section id="portal-selector-card" class="portal-card selector-card">
       <div class="step-header">
         <span>📅 CHỌN KỲ ĐÁNH GIÁ (NĂM HỌC 2026–2027)</span>
         <span id="working-quarter-pill" class="pill-working"></span>
@@ -73,12 +74,10 @@
       <div id="portal-quarters-grid" class="quarters-grid"></div>
 
       <div class="step-header" style="margin-top:16px">
-        <span>🏫 BƯỚC 1: CHỌN ĐƠN VỊ / TỔ (BẤM VÀO TỔ ĐỂ XÒE DANH SÁCH GIÁO VIÊN)</span>
+        <span>🏫 BƯỚC 1: CHỌN ĐƠN VỊ / TỔ (BẤM VÀO TỔ ĐỂ XÒE BẢNG DANH SÁCH GIÁO VIÊN)</span>
         <span id="total-members-pill" class="pill"></span>
       </div>
       <div id="portal-depts-grid" class="depts-grid"></div>
-
-      <div id="dept-members-drawer" class="dept-members-drawer hidden"></div>
     </section>
   </div>
 
@@ -107,7 +106,7 @@
     </div>
   </div>
 
-  <!-- MODAL ĐỔI MẬT KHẨU (NHẬP 2 LẦN MẬT KHẨU MỚI, TỐI THIỂU 6 KÝ TỰ, CÓ MẮT XEM LẠI) -->
+  <!-- MODAL ĐỔI MẬT KHẨU -->
   <div id="force-pw-modal" class="modal-backdrop hidden" style="z-index:175">
     <div class="modal-box modal-sm">
       <div class="modal-header">
@@ -156,14 +155,14 @@
       <div class="choice-user-strip">
         <div id="choice-user-badge" class="choice-user-info"></div>
         <div class="btn-group">
-          <label style="font-size:0.85rem;font-weight:700;color:#334155">Kỳ:
+          <label style="font-size:0.85rem;font-weight:700">Kỳ:
             <select id="choice-period-select" class="select-compact"></select>
           </label>
         </div>
       </div>
 
       <div id="choice-reviewer-bar" class="choice-reviewer-bar hidden">
-        <span style="font-weight:700;color:#1e3a8a">🔎 Hồ sơ đang xem:</span>
+        <span style="font-weight:700">🔎 Hồ sơ đang xem:</span>
         <select id="choice-dept-filter" class="select-compact hidden"></select>
         <select id="choice-target-select" class="select-compact" style="flex:1;min-width:220px"></select>
       </div>
@@ -202,6 +201,11 @@
 
       <div class="choice-footer-actions">
         <button id="choice-btn-cum-export" class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openCumulativeExportMenu()">📥 Xuất KPI từ đầu năm đến hiện tại</button>
+        <button type="button" class="btn btn-glass-emerald btn-sm" title="Tải file .ZIP chứa toàn bộ dữ liệu điểm, đầu việc và minh chứng của cá nhân" onclick="App.downloadUserBackup()">💾 Tải Backup</button>
+        <label class="btn btn-glass-blue btn-sm btn-file" title="Khôi phục 1 phát ăn ngay từ file Backup (.zip hoặc .json)">
+          ♻️ Khôi phục Backup
+          <input type="file" accept=".zip,.json" hidden onchange="App.restoreUserBackup(this)" />
+        </label>
         <button id="choice-btn-admin" class="btn btn-glass-amber btn-sm hidden" onclick="App.openSubModal('admin-modal')">👑 Quản trị Tối cao</button>
       </div>
     </div>
@@ -217,7 +221,7 @@
         </div>
         <button type="button" class="btn btn-outline btn-xs" onclick="App.closeProfileModal()">✕</button>
       </div>
-      <div id="prof-user-header" class="notice-amber" style="margin-top:10px;background:#eff6ff;border-color:#93c5fd;color:#1e3a8a"></div>
+      <div id="prof-user-header" class="notice-amber" style="margin-top:10px"></div>
       <form id="profile-form" class="form-stack">
         <div class="form-2col">
           <label>
@@ -251,7 +255,7 @@
     </div>
   </div>
 
-  <!-- MODAL PHẦN 2: CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO (100% MÀN HÌNH) -->
+  <!-- MODAL PHẦN 2: CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO -->
   <div id="kpi-modal" class="workspace-fullscreen hidden" style="z-index:120">
     <div class="ws-toolbar-rich ws-toolbar-compact">
       <div class="ws-top-row">
@@ -263,7 +267,7 @@
 
         <div class="btn-group">
           <div id="reviewer-bar" class="btn-group hidden">
-            <span style="font-weight:700;color:#1e3a8a;font-size:0.86rem">🔎 Hồ sơ:</span>
+            <span style="font-weight:700;font-size:0.86rem">🔎 Hồ sơ:</span>
             <select id="target-user-select" class="select-compact select-xs"></select>
           </div>
           <div class="btn-group btn-pair-zoom" title="Nút kép Tăng / Giảm cỡ chữ trong modal KPI">
@@ -321,10 +325,10 @@
     <div id="col-toggle-menu" class="dropdown-menu hidden" style="min-width:255px"></div>
     <div id="kpi-guide-dropdown" class="dropdown-menu hidden" style="min-width:420px;max-width:94vw"></div>
 
-    <!-- KHUNG CHIA ĐÔI NỬA TRÊN XEM PDF NGUYÊN BẢN + THANH KÉO BẰNG CHUỘT -->
+    <!-- KHUNG CHIA ĐÔI XEM PDF -->
     <div id="kpi-guide-pane" class="guide-split-top hidden">
       <div class="guide-toolbar">
-        <span id="kpi-guide-active-title" style="font-weight:800;color:#1e3a8a;font-size:0.9rem">📖 Đang xem hướng dẫn chấm KPI</span>
+        <span id="kpi-guide-active-title" style="font-weight:800;font-size:0.9rem">📖 Đang xem hướng dẫn chấm KPI</span>
         <div class="btn-group">
           <button type="button" class="btn btn-glass-violet btn-xs" onclick="PdfGuideViewer.openCurrentInFullscreen()">🖥️ Mở toàn màn hình</button>
           <button type="button" class="btn btn-danger btn-xs" onclick="PdfGuideViewer.closeSplitPane()">Thu gọn ▲</button>
@@ -414,7 +418,7 @@
         </div>
         <div class="btn-group">
           <div id="common-reviewer-bar" class="btn-group hidden">
-            <span style="font-weight:700;color:#1e3a8a">👤 Hồ sơ:</span>
+            <span style="font-weight:700">👤 Hồ sơ:</span>
             <select id="common-target-select" class="select-compact"></select>
           </div>
           <select id="common-period-select" class="select-compact select-glass"></select>
@@ -447,7 +451,7 @@
     <div class="ws-body"><div class="tab-panel" id="yearly-summary-container"></div></div>
   </div>
 
-  <!-- MODAL DANH SÁCH DUYỆT KPI: TOÀN TRƯỜNG / TỔ ... -->
+  <!-- MODAL DANH SÁCH DUYỆT KPI -->
   <div id="approval-modal" class="workspace-fullscreen hidden" style="z-index:132">
     <div class="ws-toolbar-rich">
       <div class="ws-top-row">
@@ -467,17 +471,22 @@
 
   <!-- MODAL ADMIN TỐI CAO -->
   <div id="admin-modal" class="workspace-fullscreen hidden" style="z-index:135">
-    <div class="ws-toolbar-rich">
+    <div class="ws-toolbar-rich ws-toolbar-compact">
       <div class="ws-top-row">
         <div class="ws-brand">
-          <button class="btn btn-glass-slate btn-sm" onclick="App.backFromAdmin()">⬅️ Back</button>
+          <button class="btn btn-glass-slate btn-xs" onclick="App.backFromAdmin()">⬅️ Back</button>
           <b>👑 Quản trị viên Tối cao — Trường THPT Yên Khánh B</b>
         </div>
         <div class="btn-group">
-          <button id="btn-admin-view-kpi" class="btn btn-glass-emerald btn-sm">👁️ Xem KPI toàn trường / tổ ▾</button>
-          <button class="btn btn-glass-amber btn-sm" onclick="ExportWordND233.exportBatchZip('school')">📦 Xuất ZIP Toàn trường</button>
-          <button class="btn btn-glass-rose btn-sm" onclick="AdminPanel.requestResetDemo()">🔄 Khôi phục mẫu ban đầu</button>
-          <button class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả</button>
+          <button type="button" class="btn btn-glass-emerald btn-xs" title="Tải gói ZIP Backup toàn trường (Tài khoản + Điểm + Minh chứng)" onclick="AdminPanel.downloadSchoolBackup()">💾 Backup Toàn trường</button>
+          <label class="btn btn-glass-blue btn-xs btn-file" title="Khôi phục toàn bộ dữ liệu trường từ file .zip hoặc .json">
+            ♻️ Khôi phục Backup
+            <input type="file" accept=".zip,.json" hidden onchange="AdminPanel.restoreSchoolBackup(this)" />
+          </label>
+          <button id="btn-admin-view-kpi" class="btn btn-glass-cyan btn-xs">👁️ Xem KPI toàn trường / tổ ▾</button>
+          <button class="btn btn-glass-amber btn-xs" onclick="ExportWordND233.exportBatchZip('school')">📦 Xuất ZIP Toàn trường</button>
+          <button class="btn btn-glass-rose btn-xs" onclick="AdminPanel.requestResetDemo()">🔄 Khôi phục mẫu</button>
+          <button class="btn btn-glass-violet btn-xs" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả</button>
         </div>
       </div>
     </div>
@@ -531,7 +540,7 @@
             <option value="admin">Tối cao (Admin toàn quyền + xem/xóa/reset MK)</option>
           </select>
         </label>
-        <div class="muted" style="font-size:0.82rem;background:#eff6ff;padding:8px;border-radius:6px">
+        <div class="notice-amber" style="font-size:0.82rem">
           ℹ️ Tài khoản mới sẽ <b>bắt buộc đổi mật khẩu</b> ở lần đăng nhập đầu tiên và tự nạp bộ đầu việc QĐ 195 theo Chức Danh đã chọn.
         </div>
         <button type="submit" class="btn btn-success btn-sm" style="justify-content:center">✅ Lưu &amp; Cấp tài khoản</button>
@@ -575,16 +584,16 @@
         <button type="button" class="btn btn-outline btn-xs" onclick="App.closeModal('export-forms-modal')">✕</button>
       </div>
 
-      <div id="export-cum-range-bar" class="hidden" style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#eff6ff;border:1px solid #93c5fd">
+      <div id="export-cum-range-bar" class="hidden adm-subbox-blue" style="margin-top:10px;padding:10px 12px;border-radius:8px">
         <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
-          <div style="font-weight:800;color:#1e3a8a;font-size:0.92rem">📅 Phạm vi cộng dồn: Từ <b>Quý I (Tháng 9–11/2026)</b> đến:</div>
+          <div style="font-weight:800;font-size:0.92rem">📅 Phạm vi cộng dồn: Từ <b>Quý I (Tháng 9–11/2026)</b> đến:</div>
           <select id="export-cum-end-select" class="select-compact" onchange="ExportWordND233.onCumulativeEndChange(this.value)"></select>
         </div>
-        <label style="display:flex;align-items:center;gap:6px;margin-top:7px;font-size:0.84rem;font-weight:600;color:#334155;cursor:pointer">
+        <label style="display:flex;align-items:center;gap:6px;margin-top:7px;font-size:0.84rem;font-weight:600;cursor:pointer">
           <input type="checkbox" id="export-cum-only-data" checked onchange="ExportWordND233.refreshCumulativeInfo()" />
           <span>Chỉ tính bình quân trên các quý đã nhập số liệu (tránh chia 0 cho quý chưa nhập)</span>
         </label>
-        <div id="export-cum-desc" class="muted" style="font-size:0.83rem;margin-top:5px;color:#0f172a"></div>
+        <div id="export-cum-desc" class="muted" style="font-size:0.83rem;margin-top:5px"></div>
       </div>
 
       <div class="export-list">
