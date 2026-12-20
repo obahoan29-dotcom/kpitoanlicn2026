@@ -9,11 +9,27 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>.hidden { display: none !important; }</style>
   <link rel="stylesheet" href="style.css" />
-  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script defer src="config.js"></script>
+  <script defer src="local-vault.js"></script>
+  <script defer src="guides-data.js"></script>
+  <script defer src="catalog-templates.js"></script>
+  <script defer src="kpi-calculator.js"></script>
+  <script defer src="storage-dual.js"></script>
+  <script defer src="data-service.js"></script>
+  <script defer src="file1-importer.js"></script>
+  <script defer src="pdf-guide-viewer.js"></script>
+  <script defer src="modal-kpi.js"></script>
+  <script defer src="common-criteria.js"></script>
+  <script defer src="yearly-summary.js"></script>
+  <script defer src="export-word-nd233.js"></script>
+  <script defer src="approval-dashboard.js"></script>
+  <script defer src="admin-panel.js"></script>
+  <script defer src="app.js"></script>
 </head>
 <body>
   <!-- TRANG CHỦ PORTAL (MẶC ĐỊNH 100%) -->
@@ -178,9 +194,8 @@
       </div>
 
       <div class="choice-footer-actions">
-        <button class="btn btn-glass-cyan btn-sm" onclick="App.openSubModal('yearly-modal')">📊 Tổng hợp năm &amp; Xếp loại NĐ 233</button>
+        <button id="choice-btn-cum-export" class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openCumulativeExportMenu()">📥 Xuất KPI từ đầu năm đến hiện tại</button>
         <button id="choice-btn-admin" class="btn btn-glass-amber btn-sm hidden" onclick="App.openSubModal('admin-modal')">👑 Quản trị Tối cao</button>
-        <button class="btn btn-glass-violet btn-sm" onclick="ExportWordND233.openExportMenu()">📥 Xuất Word (.docx) / Hàng loạt ZIP</button>
       </div>
     </div>
   </div>
@@ -252,8 +267,8 @@
 
       <div class="ws-actions-wrap">
         <div class="ws-actions-left">
-          <label class="btn btn-glass-blue btn-xs btn-file" title="Upload File mẫu 02 (.docx / .xlsx / .csv / .json)">
-            📤 File mẫu 02
+          <label class="btn btn-glass-blue btn-xs btn-file" title="Upload Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao (.docx / .xlsx / .csv / .json)">
+            📤 Upload Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao
             <input type="file" id="upload-file1-input" accept=".docx,.xlsx,.xls,.csv,.json" hidden />
           </label>
 
@@ -284,7 +299,7 @@
           <button id="btn-kpi-approval" class="btn btn-glass-emerald btn-xs hidden" onclick="App.chooseOptionApprove()">✅ Duyệt</button>
           <button id="btn-kpi-admin" class="btn btn-glass-dark btn-xs hidden" onclick="App.openSubModal('admin-modal')">👑 Admin</button>
           <button id="btn-kpi-guide-menu" class="btn btn-glass-amber btn-xs" onclick="PdfGuideViewer.toggleMenu(event)">📖 Xem hướng dẫn chấm KPI ▾</button>
-          <button class="btn btn-glass-violet btn-xs" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả ▾</button>
+          <button id="btn-kpi-export-menu" class="btn btn-glass-violet btn-xs" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả ▾</button>
         </div>
       </div>
     </div>
@@ -533,14 +548,27 @@
 
   <!-- MODAL XUẤT KẾT QUẢ WORD (.DOCX) & HÀNG LOẠT ZIP -->
   <div id="export-forms-modal" class="modal-backdrop hidden" style="z-index:165" onclick="if(event.target===this)App.closeModal('export-forms-modal')">
-    <div class="modal-box" style="max-width:660px">
+    <div class="modal-box" style="max-width:690px">
       <div class="modal-header">
         <div class="btn-group">
-          <button class="btn btn-outline btn-xs" onclick="App.closeModal('export-forms-modal')">⬅️ Back</button>
-          <h3 style="margin:0;color:#1e3a8a">📥 Xuất Kết Quả Biểu Mẫu Word (.docx) &amp; Hàng Loạt ZIP</h3>
+          <button type="button" class="btn btn-outline btn-xs" onclick="App.closeModal('export-forms-modal')">⬅️ Back</button>
+          <h3 id="export-modal-title" style="margin:0;color:#1e3a8a">📥 Xuất Kết Quả Biểu Mẫu Word (.docx) &amp; Hàng Loạt ZIP</h3>
         </div>
-        <button class="btn btn-outline btn-xs" onclick="App.closeModal('export-forms-modal')">✕</button>
+        <button type="button" class="btn btn-outline btn-xs" onclick="App.closeModal('export-forms-modal')">✕</button>
       </div>
+
+      <div id="export-cum-range-bar" class="hidden" style="margin-top:10px;padding:10px 12px;border-radius:8px;background:#eff6ff;border:1px solid #93c5fd">
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px">
+          <div style="font-weight:800;color:#1e3a8a;font-size:0.92rem">📅 Phạm vi cộng dồn: Từ <b>Quý I (Tháng 9–11/2026)</b> đến:</div>
+          <select id="export-cum-end-select" class="select-compact" onchange="ExportWordND233.onCumulativeEndChange(this.value)"></select>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;margin-top:7px;font-size:0.84rem;font-weight:600;color:#334155;cursor:pointer">
+          <input type="checkbox" id="export-cum-only-data" checked onchange="ExportWordND233.refreshCumulativeInfo()" />
+          <span>Chỉ tính bình quân trên các quý đã nhập số liệu (tránh chia 0 cho quý chưa nhập)</span>
+        </label>
+        <div id="export-cum-desc" class="muted" style="font-size:0.83rem;margin-top:5px;color:#0f172a"></div>
+      </div>
+
       <div class="export-list">
         <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm1_BM02()">📄 <b>so 1_Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao.docx</b></button>
         <button class="btn btn-outline export-item-btn" onclick="ExportWordND233.exportForm2_BM03()">📄 <b>so 2_Bieu_mau_03_Bang_theo_doi_tinh_diem_ket_qua_quy.docx</b></button>
@@ -593,22 +621,5 @@
   </div>
 
   <div id="toast-container" class="toast-container"></div>
-
-  <script src="config.js"></script>
-  <script src="local-vault.js"></script>
-  <script src="guides-data.js"></script>
-  <script src="catalog-templates.js"></script>
-  <script src="kpi-calculator.js"></script>
-  <script src="storage-dual.js"></script>
-  <script src="data-service.js"></script>
-  <script src="file1-importer.js"></script>
-  <script src="pdf-guide-viewer.js"></script>
-  <script src="modal-kpi.js"></script>
-  <script src="common-criteria.js"></script>
-  <script src="yearly-summary.js"></script>
-  <script src="export-word-nd233.js"></script>
-  <script src="approval-dashboard.js"></script>
-  <script src="admin-panel.js"></script>
-  <script src="app.js"></script>
 </body>
 </html>
