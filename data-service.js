@@ -24,6 +24,17 @@ window.DataService = {
     }
   },
 
+  attachCloudLate() {
+    if (this.isCloudMode || this._cloudBootPromise) return;
+    const { SUPABASE_URL, SUPABASE_ANON_KEY } = window.APP_CONFIG || {};
+    if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) {
+      this.supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      this.isCloudMode = true;
+      this.refreshSyncBar();
+      this._cloudBootPromise = this._bootstrapCloud();
+    }
+  },
+
   isSupremeAdminUser() {
     const cur = window.App?.currentUser;
     if (!cur || cur.role !== "admin") return false;
@@ -953,7 +964,6 @@ window.DataService = {
       }
     }
 
-    // Khôi phục lại toàn bộ file minh chứng từ ZIP vào LocalVault
     if (zip && window.LocalVault && payload.vaultManifest) {
       for (const item of Object.values(payload.vaultManifest)) {
         const zEntry = zip.file(item.zipPath);
@@ -975,7 +985,6 @@ window.DataService = {
     const db = this.getLocalDB();
     const targetId = expectedUser.id;
 
-    // Cập nhật thông tin lý lịch cá nhân
     if (payload.profile) {
       await this.updateUser(targetId, {
         birthYear: payload.profile.birthYear ?? expectedUser.birthYear,
@@ -986,26 +995,22 @@ window.DataService = {
       });
     }
 
-    // Khôi phục danh mục đầu việc
     if (Array.isArray(payload.tasks)) {
       await this.saveUserTasks(targetId, payload.tasks);
     }
 
-    // Khôi phục điểm KPI 70đ (tự map sang targetId)
     db.kpiSubmissions = db.kpiSubmissions || {};
     for (const [oldKey, val] of Object.entries(payload.kpiSubmissions || {})) {
       const periodId = oldKey.split("__").slice(1).join("__");
       if (periodId) await this.savePeriodKPI(targetId, periodId, val);
     }
 
-    // Khôi phục Tiêu chí chung 30đ
     db.commonCriteria = db.commonCriteria || {};
     for (const [oldKey, val] of Object.entries(payload.commonCriteria || {})) {
       const periodId = oldKey.split("__").slice(1).join("__");
       if (periodId) await this.saveCommonCriteria(targetId, periodId, val);
     }
 
-    // Khôi phục Nhận xét cuối năm
     if (payload.yearlyRemarks) {
       await this.saveYearlyRemarks(targetId, payload.yearlyRemarks);
     }
