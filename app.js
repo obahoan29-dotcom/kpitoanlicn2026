@@ -58,6 +58,10 @@ window.App = {
     try { window.PdfGuideViewer?.init(); } catch (e) { console.warn(e); }
     try { window.AdminPanel?.bindForms?.(); } catch (e) { console.warn(e); }
     try { window.AdminPanel?.initViewKpiDropdown?.(); } catch (e) { console.warn(e); }
+    try {
+      window.PortalNews?.init?.();
+      window.PortalNews?.render?.();
+    } catch (e) { console.warn(e); }
   },
 
   initTheme() {
@@ -125,6 +129,7 @@ window.App = {
 
   async onCloudSynced() {
     await this.applyVisuals();
+    await window.PortalNews?.render?.();
     if (!this.currentUser) {
       await this.renderPortalDepts();
     } else {
@@ -390,6 +395,17 @@ window.App = {
     }
   },
 
+  async openHomepageNewsEditor() {
+    this.closeModal("admin-modal");
+    this.closeModal("choice-modal");
+    if (window.PortalNews) {
+      window.PortalNews.adminEditEnabled = true;
+      await window.PortalNews.render();
+    }
+    const sec = document.getElementById("portal-news-section");
+    if (sec) sec.scrollIntoView({ behavior: "smooth", block: "start" });
+  },
+
   openGuideOnly() {
     if (!this.currentUser) {
       this._guestGuideMode = true;
@@ -425,6 +441,7 @@ window.App = {
       this.targetUser = { ...user };
       this.closeModal("dept-login-modal");
       window.DataService.refreshSyncBar();
+      window.PortalNews?.render?.();
 
       if (user.mustChangePassword) {
         this.openForcePasswordModal(true);
@@ -508,7 +525,6 @@ window.App = {
   },
 
   async closeProfileModal() {
-    // Ẩn ngay lập tức để nút Back không bao giờ bị treo nếu Supabase phản hồi chậm
     this.closeModal("profile-modal");
     try {
       await this.saveProfileData(false);
@@ -524,6 +540,7 @@ window.App = {
       this.currentUser = null;
       this.targetUser = null;
       window.DataService.refreshSyncBar();
+      window.PortalNews?.render?.();
       this.toast("Bạn chưa đổi mật khẩu nên hệ thống đã quay lại trang chủ.", "");
     }
   },
@@ -671,6 +688,7 @@ window.App = {
 
   closeChoiceModal() {
     this.closeModal("choice-modal");
+    window.PortalNews?.render?.();
   },
 
   async refreshChoiceScores() {
@@ -755,7 +773,6 @@ window.App = {
   },
 
   async closeCommonModal() {
-    // Ẩn ngay lập tức để nút Back phản hồi tức thì
     this.closeModal("common-modal");
     try {
       await window.CommonCriteria.flushAutoSave?.();
@@ -775,7 +792,6 @@ window.App = {
   },
 
   async backFromMain() {
-    // Ẩn ngay modal KPI để nút Back phản hồi ngay tức thì
     document.getElementById("kpi-modal")?.classList.add("hidden");
     document.getElementById("kpi-period-dropdown")?.classList.add("hidden");
     document.getElementById("col-toggle-menu")?.classList.add("hidden");
@@ -815,11 +831,14 @@ window.App = {
     this.closeModal("approval-modal");
     this.closeModal("admin-modal");
     this.closeModal("pdf-fullscreen-modal");
+    this.closeModal("portal-news-reader-modal");
+    this.closeModal("portal-news-editor-modal");
     this._guestGuideMode = false;
     this.currentUser = null;
     this.targetUser = null;
     window.DataService.refreshSyncBar();
     this.renderPortalDepts();
+    window.PortalNews?.render?.();
     this.toast("Đã đăng xuất!", "");
   },
 
