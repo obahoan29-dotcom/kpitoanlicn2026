@@ -40,7 +40,6 @@ window.PdfGuideViewer = {
       document.body.style.cursor = "row-resize";
       document.body.style.userSelect = "none";
 
-      // Chặn iframe nuốt sự kiện chuột khi kéo thanh phân cách
       const iframe = document.getElementById("kpi-guide-iframe");
       if (iframe) iframe.style.pointerEvents = "none";
     });
@@ -72,13 +71,14 @@ window.PdfGuideViewer = {
       return {
         ...item,
         fileName: saved.fileName || "",
+        mimeType: saved.mimeType || "application/pdf",
         localVaultId: saved.localVaultId || "",
         driveUrl: saved.driveUrl || item.driveUrl || "",
+        drivePreviewUrl: saved.drivePreviewUrl || "",
         isReady: Boolean(saved.localVaultId || saved.driveUrl || item.driveUrl)
       };
     });
 
-    // Nếu giáo viên đang xem có file hướng dẫn riêng được Admin upload
     const target = window.App?.targetUser;
     if (target?.guidePdf && (target.guidePdf.localVaultId || target.guidePdf.driveUrl)) {
       list.unshift({
@@ -86,6 +86,8 @@ window.PdfGuideViewer = {
         title: `📌 Hướng dẫn riêng của ${target.fullName}: ${target.guidePdf.fileName || "Tài liệu đính kèm"}`,
         localVaultId: target.guidePdf.localVaultId || "",
         driveUrl: target.guidePdf.driveUrl || "",
+        drivePreviewUrl: target.guidePdf.drivePreviewUrl || "",
+        mimeType: target.guidePdf.mimeType || "",
         fileName: target.guidePdf.fileName || "",
         isUserDoc: true,
         isReady: true
@@ -117,13 +119,13 @@ window.PdfGuideViewer = {
     const docs = await this.getAllDocsList();
 
     menu.innerHTML = `
-      <div class="dropdown-group-label">📚 Chọn tài liệu hướng dẫn chấm KPI (Giữ nguyên bản gốc PDF)</div>
+      <div class="dropdown-group-label">📚 Chọn tài liệu hướng dẫn chấm KPI (Word, PDF, Ảnh, Video)</div>
       <div class="guide-menu-list">
         ${docs.map(d => {
           const statusTag = d.driveUrl
             ? `<span class="pill pill-open" style="font-size:0.7rem">Drive/GAS</span>`
             : d.localVaultId
-              ? `<span class="pill pill-open" style="font-size:0.7rem">Đã nạp PDF</span>`
+              ? `<span class="pill pill-open" style="font-size:0.7rem">Đã nạp</span>`
               : `<span class="pill" style="font-size:0.7rem">Chờ file/GAS</span>`;
           return `
             <div class="guide-menu-item" data-doc="${this.esc(d.id)}">
@@ -136,7 +138,7 @@ window.PdfGuideViewer = {
                   1. Mở ngay trong web (nửa trên, tất cả trang)
                 </button>
                 <button type="button" class="btn btn-glass-violet btn-xs" onclick="PdfGuideViewer.openDocument('${this.esc(d.id)}', 'fullscreen')">
-                  2. Mở file PDF toàn màn hình
+                  2. Mở toàn màn hình (giữ nguyên bản gốc)
                 </button>
               </div>
             </div>`;
@@ -152,15 +154,19 @@ window.PdfGuideViewer = {
     });
   },
 
-  dataUrlToBlobUrl(dataUrl, cacheKey) {
-    if (this._blobUrlCache[cacheKey]) return this._blobUrlCache[cacheKey];
+  dataUrlToBlob(dataUrl) {
     const parts = dataUrl.split(",");
-    const mime = (parts[0].match(/:(.*?);/) || [])[1] || "application/pdf";
+    const mime = (parts[0].match(/:(.*?);/) || [])[1] || "application/octet-stream";
     const bin = atob(parts[1]);
     const len = bin.length;
     const u8 = new Uint8Array(len);
     for (let i = 0; i < len; i++) u8[i] = bin.charCodeAt(i);
-    const blob = new Blob([u8], { type: mime });
+    return new Blob([u8], { type: mime });
+  },
+
+  dataUrlToBlobUrl(dataUrl, cacheKey) {
+    if (this._blobUrlCache[cacheKey]) return this._blobUrlCache[cacheKey];
+    const blob = this.dataUrlToBlob(dataUrl);
     const url = URL.createObjectURL(blob);
     this._blobUrlCache[cacheKey] = url;
     return url;
@@ -176,60 +182,109 @@ window.PdfGuideViewer = {
     return raw;
   },
 
+  detectKind(doc, recType = "") {
+    const mime = String(recType || doc.mimeType || "").toLowerCase();
+    const name = String(doc.fileName || doc.title || "").toLowerCase();
+    if (mime.startsWith("image/") || /\.(jpg|jpeg|png|webp|gif|bmp)$/i.test(name)) return "image";
+    if (mime.startsWith("video/") || /\.(mp4|mov|webm|avi|mkv)$/i.test(name)) return "video";
+    if (mime.includes("word") || /\.(doc|docx)$/i.test(name)) return "word";
+    return "pdf";
+  },
+
   async resolveDocSource(doc) {
     if (doc.localVaultId && window.LocalVault) {
       const rec = await window.LocalVault.getFile(doc.localVaultId);
       if (rec?.dataUrl) {
-        return {
-          src: this.dataUrlToBlobUrl(rec.dataUrl, doc.localVaultId),
-          type: "blob"
-        };
+        const kind = this.detectKind(doc, rec.type);
+        const blobUrl = this.dataUrlToBlobUrl(rec.dataUrl, doc.localVaultId);
+        if (kind === "word" && doc.driveUrl) {
+          return {
+            src: doc.drivePreviewUrl || this.toEmbedDriveUrl(doc.driveUrl),
+            downloadSrc: blobUrl,
+            type: "drive",
+            kind: "pdf"
+          };
+        }
+        return { src: blobUrl, downloadSrc: blobUrl, dataUrl: rec.dataUrl, type: "blob", kind };
       }
     }
     if (doc.driveUrl) {
       return {
-        src: this.toEmbedDriveUrl(doc.driveUrl),
-        type: "drive"
+        src: doc.drivePreviewUrl || this.toEmbedDriveUrl(doc.driveUrl),
+        downloadSrc: doc.driveUrl,
+        type: "drive",
+        kind: "pdf"
       };
     }
-    // Nếu đang chạy qua HTTP/HTTPS, thử kiểm tra file PDF cùng thư mục hoặc thư mục pdfs/
     if (location.protocol.startsWith("http")) {
       const candidates = [doc.defaultPath, doc.altPath].filter(Boolean);
       for (const p of candidates) {
         try {
           const res = await fetch(p, { method: "HEAD" });
-          if (res.ok) return { src: p, type: "http" };
+          if (res.ok) return { src: p, downloadSrc: p, type: "http", kind: "pdf" };
         } catch (_) {}
       }
     }
-    return { src: "", type: "missing" };
+    return { src: "", type: "missing", kind: "missing" };
   },
 
-  buildPdfViewerHtml(doc, resolved) {
-    if (resolved.src) {
-      const viewSrc = resolved.type === "drive"
-        ? resolved.src
-        : `${resolved.src}#view=FitH&toolbar=1&navpanes=0`;
-      return `<iframe id="kpi-guide-iframe" src="${this.esc(viewSrc)}" style="width:100%;height:100%;border:none;display:block;background:#525659"></iframe>`;
+  async buildViewerHtmlAsync(doc, resolved) {
+    if (!resolved.src) {
+      const isAdmin = window.App?.currentUser?.role === "admin";
+      return `
+        <div class="pdf-missing-box">
+          <div style="font-size:1.05rem;font-weight:800;color:#1e3a8a;margin-bottom:6px">
+            📄 Tài liệu hướng dẫn: ${this.esc(doc.title)}
+          </div>
+          <p class="muted" style="max-width:680px;margin:0 auto 12px">
+            Hỗ trợ <b>Word (.doc/.docx), PDF, Ảnh, Video</b>. Chọn file từ máy để xem ngay &amp; tự đưa lên Google Drive (<code>du_lieu_kpi_ykb_tu122026\\tai_lieu_tham_khao</code>).
+          </p>
+          <div class="btn-group" style="justify-content:center">
+            <label class="btn btn-primary btn-sm btn-file">
+              📤 Chọn file (Word/PDF/Ảnh/Video)
+              <input type="file" accept=".pdf,.doc,.docx,image/*,video/*" hidden onchange="PdfGuideViewer.handleDirectUpload(this, '${this.esc(doc.id)}')" />
+            </label>
+            ${isAdmin ? `<button type="button" class="btn btn-glass-amber btn-sm" onclick="App.openSubModal('admin-modal')">👑 Vào Admin cấu hình GAS / Drive</button>` : ""}
+          </div>
+        </div>`;
     }
 
-    const isAdmin = window.App?.currentUser?.role === "admin";
-    return `
-      <div class="pdf-missing-box">
-        <div style="font-size:1.05rem;font-weight:800;color:#1e3a8a;margin-bottom:6px">
-          📄 Tài liệu gốc: ${this.esc(doc.title)}
-        </div>
-        <p class="muted" style="max-width:680px;margin:0 auto 12px">
-          Hệ thống đang giữ sẵn vị trí chờ kết nối <b>Google Drive / GAS</b> hoặc bạn có thể chọn file PDF gốc từ máy tính 1 lần (lưu an toàn vào trình duyệt để mọi lần sau mở là xem được ngay 100% nguyên bản tất cả các trang).
-        </p>
-        <div class="btn-group" style="justify-content:center">
-          <label class="btn btn-primary btn-sm btn-file">
-            📤 Chọn file PDF này từ máy tính
-            <input type="file" accept="application/pdf" hidden onchange="PdfGuideViewer.handleDirectUpload(this, '${this.esc(doc.id)}')" />
-          </label>
-          ${isAdmin ? `<button type="button" class="btn btn-glass-amber btn-sm" onclick="App.openSubModal('admin-modal')">👑 Vào Admin dán link Drive / GAS</button>` : ""}
-        </div>
+    if (resolved.kind === "image") {
+      return `<div style="width:100%;height:100%;overflow:auto;background:#1e293b;display:flex;align-items:center;justify-content:center;padding:12px">
+        <img src="${this.esc(resolved.src)}" alt="${this.esc(doc.title)}" style="max-width:100%;max-height:100%;object-fit:contain;border-radius:6px" />
       </div>`;
+    }
+
+    if (resolved.kind === "video") {
+      return `<div style="width:100%;height:100%;background:#000;display:flex;align-items:center;justify-content:center">
+        <video src="${this.esc(resolved.src)}" controls style="width:100%;height:100%;max-height:100%;outline:none"></video>
+      </div>`;
+    }
+
+    if (resolved.kind === "word" && resolved.dataUrl && typeof window.mammoth !== "undefined") {
+      try {
+        const blob = this.dataUrlToBlob(resolved.dataUrl);
+        const buf = await blob.arrayBuffer();
+        const result = await window.mammoth.convertToHtml({ arrayBuffer: buf });
+        return `<div style="width:100%;height:100%;overflow:auto;background:#fff;padding:18px 24px;color:#0f172a">
+          <div style="margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #cbd5e1;padding-bottom:8px">
+            <span class="muted">📝 File Word cục bộ (khi nối GAS Drive sẽ hiển thị nguyên bản Google Docs Viewer)</span>
+            <a class="btn btn-primary btn-xs" href="${this.esc(resolved.downloadSrc)}" download="${this.esc(doc.fileName || "tai_lieu.docx")}" style="text-decoration:none">⬇️ Tải file Word gốc</a>
+          </div>
+          <div style="max-width:960px;margin:0 auto;line-height:1.5">${result.value}</div>
+        </div>`;
+      } catch (_) {
+        return `<div class="pdf-missing-box">
+          <p>File Word: <b>${this.esc(doc.fileName || doc.title)}</b></p>
+          <a class="btn btn-primary btn-sm" href="${this.esc(resolved.downloadSrc)}" download="${this.esc(doc.fileName || "tai_lieu.doc")}">⬇️ Tải xuống để mở</a>
+        </div>`;
+      }
+    }
+
+    const viewSrc = resolved.type === "drive"
+      ? resolved.src
+      : `${resolved.src}#view=FitH&toolbar=1&navpanes=0`;
+    return `<iframe id="kpi-guide-iframe" src="${this.esc(viewSrc)}" style="width:100%;height:100%;border:none;display:block;background:#525659" allow="autoplay"></iframe>`;
   },
 
   async openDocument(docId, mode = "split") {
@@ -244,6 +299,7 @@ window.PdfGuideViewer = {
     this.activeTitle = doc.title;
     const resolved = await this.resolveDocSource(doc);
     this.activeResolvedSrc = resolved.src;
+    const viewerHtml = await this.buildViewerHtmlAsync(doc, resolved);
 
     if (mode === "split") {
       const pane = document.getElementById("kpi-guide-pane");
@@ -251,8 +307,8 @@ window.PdfGuideViewer = {
       const titleEl = document.getElementById("kpi-guide-active-title");
       const contentEl = document.getElementById("kpi-guide-content");
 
-      if (titleEl) titleEl.innerText = `📖 ${doc.title} (Đang hiển thị bản gốc PDF)`;
-      if (contentEl) contentEl.innerHTML = this.buildPdfViewerHtml(doc, resolved);
+      if (titleEl) titleEl.innerText = `📖 ${doc.title}`;
+      if (contentEl) contentEl.innerHTML = viewerHtml;
       if (pane) {
         if (!pane.style.height) pane.style.height = "46vh";
         pane.classList.remove("hidden");
@@ -266,10 +322,10 @@ window.PdfGuideViewer = {
       const newTabBtn = document.getElementById("pdf-fs-newtab");
 
       if (titleEl) titleEl.innerText = `📄 ${doc.title}`;
-      if (bodyEl) bodyEl.innerHTML = this.buildPdfViewerHtml(doc, resolved);
+      if (bodyEl) bodyEl.innerHTML = viewerHtml;
       if (newTabBtn) {
         if (resolved.src) {
-          newTabBtn.href = resolved.src;
+          newTabBtn.href = resolved.downloadSrc || resolved.src;
           newTabBtn.classList.remove("hidden");
         } else {
           newTabBtn.classList.add("hidden");
@@ -307,30 +363,46 @@ window.PdfGuideViewer = {
   },
 
   async uploadPdfAndSave(file, docId) {
-    if (!window.LocalVault) return;
-    window.App.toast("Đang lưu file PDF gốc...", "");
-    const saved = await window.LocalVault.saveFile(file);
-    let driveUrl = "";
+    if (!window.LocalVault && !window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL) return;
+    window.App.toast("Đang lưu & xử lý tài liệu hướng dẫn...", "");
 
+    const mimeType = window.StorageDual ? window.StorageDual.inferMimeType(file) : (file.type || "application/pdf");
+    let localVaultId = "";
+    if (window.LocalVault && file.size <= 18 * 1024 * 1024) {
+      try {
+        const saved = await window.LocalVault.saveFile(file);
+        localVaultId = saved.id;
+      } catch (e) {
+        console.warn("LocalVault warning:", e);
+      }
+    }
+
+    let driveInfo = null;
     if (window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL && window.StorageDual) {
       try {
-        driveUrl = await window.StorageDual.uploadToGoogleDrive(file, {
-          schoolYear: window.APP_CONFIG.SCHOOL_YEAR,
-          department: "TAI_LIEU_HUONG_DAN",
-          fullName: "Truong_THPT_Yen_Khanh_B",
-          username: docId,
-          periodId: "HuongDanKPI",
-          taskCode: docId
-        }) || "";
+        let prefix = docId;
+        if (docId.startsWith("user_")) {
+          const uid = docId.replace("user_", "");
+          const users = await window.DataService.getUsers();
+          const u = users.find(x => x.id === uid);
+          prefix = u ? u.username : uid;
+        }
+        driveInfo = await window.StorageDual.uploadToGoogleDriveEx(file, {
+          category: "reference",
+          prefix
+        });
       } catch (err) {
-        console.warn("GAS Drive upload chưa sẵn sàng:", err);
+        window.App.toast("⚠️ Đã lưu tại máy nhưng lỗi đẩy Google Drive: " + err.message, "error");
       }
     }
 
     const meta = {
       fileName: file.name,
-      localVaultId: saved.id,
-      driveUrl,
+      mimeType,
+      localVaultId,
+      driveUrl: driveInfo?.fileUrl || "",
+      drivePreviewUrl: driveInfo?.previewUrl || "",
+      driveFileId: driveInfo?.fileId || "",
       updatedAt: new Date().toISOString()
     };
 
@@ -342,7 +414,9 @@ window.PdfGuideViewer = {
     }
 
     window.App.toast(
-      driveUrl ? "✅ Đã lưu PDF gốc & đẩy lên Google Drive!" : "✅ Đã nạp PDF gốc vào hệ thống (chờ GAS để đồng bộ Drive)!",
+      driveInfo?.fileUrl
+        ? `✅ Đã đưa lên Google Drive: ${driveInfo.folderPath}`
+        : "✅ Đã lưu tài liệu vào hệ thống (chờ GAS để đồng bộ lên Google Drive)!",
       "success"
     );
   },
