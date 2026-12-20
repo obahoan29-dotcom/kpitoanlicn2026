@@ -5,6 +5,7 @@ window.DataService = {
   _cloudBootFailed: false,
   _cloudBootPromise: null,
   _memDB: null,
+  _visualDirtyInSession: false,
   DEFAULT_PASSWORD: "123456",
 
   init() {
@@ -176,6 +177,7 @@ window.DataService = {
 
   async pushLocalDbToCloud(showToast = true) {
     if (!this.supabase) return;
+    await this.getSettings();
     const db = this.getLocalDB();
     const depts = (db.departments || window.APP_CONFIG.DEPARTMENTS)
       .filter(d => String(d.name || "").trim().toUpperCase() !== "T");
@@ -194,8 +196,8 @@ window.DataService = {
     const s = db.settings || {};
     const { error: sErr } = await this.supabase.from("kpi_app_settings").upsert({
       id: 1,
-      top_banner_url: s.topBannerUrl || "",
-      cover_photo_url: s.coverPhotoUrl || "",
+      top_banner_url: s.topBannerUrl && s.topBannerUrl !== "__LOCAL_VAULT__" ? s.topBannerUrl : "",
+      cover_photo_url: s.coverPhotoUrl && s.coverPhotoUrl !== "__LOCAL_VAULT__" ? s.coverPhotoUrl : "",
       gas_drive_webhook_url: s.gasDriveWebhookUrl || window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL || "",
       kpi_hints: s.kpiHints || {},
       guide_pdfs: s.guidePdfs || {},
@@ -256,13 +258,32 @@ window.DataService = {
     }
 
     if (sRes.data) {
+      const oldS = db.settings || {};
+      const nextTop = this._visualDirtyInSession
+        ? (oldS.topBannerUrl || sRes.data.top_banner_url || "")
+        : (sRes.data.top_banner_url || (oldS._localOnlyVisual ? oldS.topBannerUrl : "") || "");
+      const nextCover = this._visualDirtyInSession
+        ? (oldS.coverPhotoUrl || sRes.data.cover_photo_url || "")
+        : (sRes.data.cover_photo_url || (oldS._localOnlyVisual ? oldS.coverPhotoUrl : "") || "");
+
       db.settings = {
-        topBannerUrl: sRes.data.top_banner_url || "",
-        coverPhotoUrl: sRes.data.cover_photo_url || "",
+        topBannerUrl: nextTop,
+        coverPhotoUrl: nextCover,
+        _localOnlyVisual: this._visualDirtyInSession ? Boolean(oldS._localOnlyVisual) : false,
         gasDriveWebhookUrl: sRes.data.gas_drive_webhook_url || "",
         kpiHints: sRes.data.kpi_hints || {},
         guidePdfs: sRes.data.guide_pdfs || {}
       };
+
+      if (window.LocalVault) {
+        if (nextTop && nextTop !== "__LOCAL_VAULT__" && nextTop.startsWith("data:")) {
+          await window.LocalVault.putVisual("__visual_topBannerUrl", nextTop).catch(() => {});
+        }
+        if (nextCover && nextCover !== "__LOCAL_VAULT__" && nextCover.startsWith("data:")) {
+          await window.LocalVault.putVisual("__visual_coverPhotoUrl", nextCover).catch(() => {});
+        }
+      }
+
       db.periodLocks = sRes.data.period_locks || {};
       if (db.settings.gasDriveWebhookUrl) {
         window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL = db.settings.gasDriveWebhookUrl;
@@ -290,22 +311,30 @@ window.DataService = {
     promise.catch(err => console.warn("Background cloud sync warning:", err));
   },
 
-  _syncSettingsRow() {
-    if (!this.cloudReady || !this.supabase) return;
+  async _syncSettingsRow(returnResult = false) {
+    if (!this.cloudReady || !this.supabase) return { synced: false };
     const db = this.getLocalDB();
     const s = db.settings || {};
-    this._syncCloudBackground(
-      this.supabase.from("kpi_app_settings").upsert({
-        id: 1,
-        top_banner_url: s.topBannerUrl || "",
-        cover_photo_url: s.coverPhotoUrl || "",
-        gas_drive_webhook_url: s.gasDriveWebhookUrl || "",
-        kpi_hints: s.kpiHints || {},
-        guide_pdfs: s.guidePdfs || {},
-        period_locks: db.periodLocks || {},
-        updated_at: new Date().toISOString()
-      })
-    );
+    const payload = {
+      id: 1,
+      top_banner_url: s.topBannerUrl && s.topBannerUrl !== "__LOCAL_VAULT__" ? s.topBannerUrl : "",
+      cover_photo_url: s.coverPhotoUrl && s.coverPhotoUrl !== "__LOCAL_VAULT__" ? s.coverPhotoUrl : "",
+      gas_drive_webhook_url: s.gasDriveWebhookUrl || "",
+      kpi_hints: s.kpiHints || {},
+      guide_pdfs: s.guidePdfs || {},
+      period_locks: db.periodLocks || {},
+      updated_at: new Date().toISOString()
+    };
+    if (returnResult) {
+      const { error } = await this.supabase.from("kpi_app_settings").upsert(payload);
+      if (error) {
+        console.warn("Sync kpi_app_settings error:", error);
+        return { synced: false, error };
+      }
+      return { synced: true };
+    }
+    this._syncCloudBackground(this.supabase.from("kpi_app_settings").upsert(payload));
+    return { synced: true };
   },
 
   cleanupAndHydrateLocal() {
@@ -376,7 +405,25 @@ window.DataService = {
 
   saveLocalDB(db) {
     this._memDB = db;
-    localStorage.setItem("YKB_KPI_DB_V3", JSON.stringify(db));
+    let payloadToStore = db;
+    if (window.LocalVault && db?.settings && (
+      String(db.settings.topBannerUrl || "").startsWith("data:") ||
+      String(db.settings.coverPhotoUrl || "").startsWith("data:")
+    )) {
+      payloadToStore = {
+        ...db,
+        settings: {
+          ...db.settings,
+          topBannerUrl: String(db.settings.topBannerUrl || "").startsWith("data:") ? "__LOCAL_VAULT__" : db.settings.topBannerUrl,
+          coverPhotoUrl: String(db.settings.coverPhotoUrl || "").startsWith("data:") ? "__LOCAL_VAULT__" : db.settings.coverPhotoUrl
+        }
+      };
+    }
+    try {
+      localStorage.setItem("YKB_KPI_DB_V3", JSON.stringify(payloadToStore));
+    } catch (err) {
+      console.warn("Lỗi ghi localStorage (có thể đầy 5MB):", err);
+    }
   },
 
   removeAccents(str) {
@@ -599,14 +646,48 @@ window.DataService = {
   },
 
   async getSettings() {
-    return this.getLocalDB().settings || {};
+    const db = this.getLocalDB();
+    db.settings = db.settings || {};
+    const s = db.settings;
+    if (window.LocalVault) {
+      if (s.topBannerUrl === "__LOCAL_VAULT__") {
+        const rec = await window.LocalVault.getFile("__visual_topBannerUrl");
+        s.topBannerUrl = rec?.dataUrl || "";
+      }
+      if (s.coverPhotoUrl === "__LOCAL_VAULT__") {
+        const rec = await window.LocalVault.getFile("__visual_coverPhotoUrl");
+        s.coverPhotoUrl = rec?.dataUrl || "";
+      }
+    }
+    return s;
   },
 
   async saveVisualSettings(patch) {
     const db = this.getLocalDB();
     db.settings = { ...(db.settings || {}), ...patch };
+
+    if (window.LocalVault) {
+      for (const k of ["topBannerUrl", "coverPhotoUrl"]) {
+        if (Object.prototype.hasOwnProperty.call(patch, k)) {
+          if (patch[k]) {
+            await window.LocalVault.putVisual(`__visual_${k}`, patch[k]).catch(() => {});
+          } else {
+            await window.LocalVault.removeVisual(`__visual_${k}`).catch(() => {});
+          }
+        }
+      }
+    }
+
     this.saveLocalDB(db);
-    this._syncSettingsRow();
+    const syncRes = await this._syncSettingsRow(true);
+    if (!syncRes.synced && (patch.topBannerUrl || patch.coverPhotoUrl)) {
+      db.settings._localOnlyVisual = true;
+      this.saveLocalDB(db);
+    } else if (syncRes.synced) {
+      db.settings._localOnlyVisual = false;
+      this.saveLocalDB(db);
+    }
+    return syncRes;
   },
 
   async getUserTasks(userId) {
@@ -706,6 +787,7 @@ window.DataService = {
   },
 
   async exportFullBackupJSON() {
+    await this.getSettings();
     const payload = this.getLocalDB();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
     const a = document.createElement("a");
@@ -718,6 +800,14 @@ window.DataService = {
   async importFullBackupJSON(file) {
     const data = JSON.parse(await file.text());
     if (data.users && data.tasksByUser) {
+      if (window.LocalVault && data.settings) {
+        if (String(data.settings.topBannerUrl || "").startsWith("data:")) {
+          await window.LocalVault.putVisual("__visual_topBannerUrl", data.settings.topBannerUrl).catch(() => {});
+        }
+        if (String(data.settings.coverPhotoUrl || "").startsWith("data:")) {
+          await window.LocalVault.putVisual("__visual_coverPhotoUrl", data.settings.coverPhotoUrl).catch(() => {});
+        }
+      }
       this.saveLocalDB(data);
       if (this.cloudReady && this.supabase) {
         await this.pushLocalDbToCloud(false);
