@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>.hidden { display: none !important; }</style>
-  <link rel="stylesheet" href="style.css?v=20261221b" />
+  <link rel="stylesheet" href="style.css?v=20261221c" />
   <!-- Các thư viện ngoài chạy async để không bao giờ làm đơ giao diện khi mạng chậm -->
   <script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
@@ -16,22 +16,22 @@
   <script async src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onload="window.DataService?.attachCloudLate?.()"></script>
   <!-- Các file nội bộ chạy ngay lập tức + có ?v= chống cache cũ -->
-  <script defer src="config.js?v=20261221b"></script>
-  <script defer src="local-vault.js?v=20261221b"></script>
-  <script defer src="guides-data.js?v=20261221b"></script>
-  <script defer src="catalog-templates.js?v=20261221b"></script>
-  <script defer src="kpi-calculator.js?v=20261221b"></script>
-  <script defer src="storage-dual.js?v=20261221b"></script>
-  <script defer src="data-service.js?v=20261221b"></script>
-  <script defer src="file1-importer.js?v=20261221b"></script>
-  <script defer src="pdf-guide-viewer.js?v=20261221b"></script>
-  <script defer src="modal-kpi.js?v=20261221b"></script>
-  <script defer src="common-criteria.js?v=20261221b"></script>
-  <script defer src="yearly-summary.js?v=20261221b"></script>
-  <script defer src="export-word-nd233.js?v=20261221b"></script>
-  <script defer src="approval-dashboard.js?v=20261221b"></script>
-  <script defer src="admin-panel.js?v=20261221b"></script>
-  <script defer src="app.js?v=20261221b"></script>
+  <script defer src="config.js?v=20261221c"></script>
+  <script defer src="local-vault.js?v=20261221c"></script>
+  <script defer src="guides-data.js?v=20261221c"></script>
+  <script defer src="catalog-templates.js?v=20261221c"></script>
+  <script defer src="kpi-calculator.js?v=20261221c"></script>
+  <script defer src="storage-dual.js?v=20261221c"></script>
+  <script defer src="data-service.js?v=20261221c"></script>
+  <script defer src="file1-importer.js?v=20261221c"></script>
+  <script defer src="pdf-guide-viewer.js?v=20261221c"></script>
+  <script defer src="modal-kpi.js?v=20261221c"></script>
+  <script defer src="common-criteria.js?v=20261221c"></script>
+  <script defer src="yearly-summary.js?v=20261221c"></script>
+  <script defer src="export-word-nd233.js?v=20261221c"></script>
+  <script defer src="approval-dashboard.js?v=20261221c"></script>
+  <script defer src="admin-panel.js?v=20261221c"></script>
+  <script defer src="app.js?v=20261221c"></script>
 </head>
 <body class="dark-mode">
   <!-- TRANG CHỦ PORTAL -->
@@ -259,39 +259,41 @@
 
   <!-- MODAL PHẦN 2: CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO -->
   <div id="kpi-modal" class="workspace-fullscreen hidden" style="z-index:120">
-    <div class="ws-toolbar-rich ws-toolbar-compact">
-      <div class="ws-top-row">
+    <div class="ws-toolbar-rich ws-toolbar-compact kpi-toolbar-v2">
+      <!-- HÀNG 1: ĐIỀU HƯỚNG, HỒ SƠ, CỠ CHỮ, NỀN BẢNG, QUÝ, CỘT & LƯU KPI -->
+      <div class="ws-top-row kpi-row-1">
         <div class="ws-brand">
           <button type="button" class="btn btn-glass-slate btn-xs" onclick="App.backFromMain()">⬅️ Back</button>
-          <b id="kpi-modal-title" style="font-size:1rem">CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO</b>
+          <b id="kpi-modal-title" style="font-size:0.96rem">CHẤM KPI 70Đ</b>
           <span id="kpi-modal-subtitle" class="ws-user-pill"></span>
         </div>
 
-        <div class="btn-group">
+        <div class="btn-group kpi-top-controls">
           <div id="reviewer-bar" class="btn-group hidden">
-            <span style="font-weight:700;font-size:0.86rem">🔎 Hồ sơ:</span>
+            <span style="font-weight:700;font-size:0.84rem">🔎 Hồ sơ:</span>
             <select id="target-user-select" class="select-compact select-xs"></select>
           </div>
-          <div class="btn-group btn-pair-zoom" title="Nút kép Tăng / Giảm cỡ chữ trong modal KPI">
+          <div class="btn-group btn-pair-zoom" title="Tăng / Giảm cỡ chữ bảng KPI">
             <button type="button" class="btn btn-glass-slate btn-xs" onclick="ModalKPI.adjustFontSize(-1)">A-</button>
             <span id="kpi-font-pct" class="zoom-pct-pill">120%</span>
             <button type="button" class="btn btn-glass-slate btn-xs" onclick="ModalKPI.adjustFontSize(1)">A+</button>
           </div>
-          <button type="button" id="btn-kpi-table-scheme" class="btn btn-glass-slate btn-xs" onclick="ModalKPI.toggleTableScheme()" title="Chuyển giữa Bảng nền sáng chữ đen (A) và Bảng nền tối (B)">🎨 Bảng: Sáng (Chữ đen)</button>
+          <button type="button" id="btn-kpi-table-scheme" class="btn btn-glass-slate btn-xs" onclick="ModalKPI.toggleTableScheme()" title="Đổi nền bảng Sáng / Tối">🎨 Nền bảng</button>
           <button type="button" id="btn-kpi-dropdown" class="btn btn-glass-cyan btn-xs">📅 Chọn Quý ▾</button>
           <button type="button" id="btn-col-toggle" class="btn btn-glass-slate btn-xs">👁️ Ẩn/Hiện cột ▾</button>
           <button type="button" id="btn-kpi-save-top" class="btn btn-glass-emerald btn-sm btn-save-kpi-wide" onclick="ModalKPI.savePeriodKPI()">💾 Lưu KPI</button>
         </div>
       </div>
 
-      <div class="ws-actions-wrap">
+      <!-- HÀNG 2: NHÓM NHẬP LIỆU & NHÓM ĐIỀU HƯỚNG / BÁO CÁO CÂN ĐỐI -->
+      <div class="ws-actions-wrap kpi-row-2">
         <div class="ws-actions-left">
           <label class="btn btn-glass-blue btn-xs btn-file" title="Upload Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao (.docx / .xlsx / .csv / .json)">
-            📤 Upload Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao
+            📤 Tải Biểu mẫu 02
             <input type="file" id="upload-file1-input" accept=".docx,.xlsx,.xls,.csv,.json" hidden />
           </label>
 
-          <select id="template-selector" class="select-compact select-glass select-xs">
+          <select id="template-selector" class="select-compact select-glass select-xs" title="Chọn mẫu đầu việc chuẩn QĐ 195">
             <option value="">-- Mẫu QĐ 195 --</option>
             <option value="hoan_tp">Tổ phó Toán (21 việc - Hoan)</option>
             <option value="gv_bac4">GV THPT Bậc 4 (15 việc)</option>
@@ -313,11 +315,11 @@
         </div>
 
         <div class="ws-actions-right">
-          <button type="button" class="btn btn-glass-blue btn-xs" onclick="App.switchKpiToCommon30()">🔄 Chuyển sang Tiêu chí chung (30đ)</button>
+          <button type="button" class="btn btn-glass-blue btn-xs" onclick="App.switchKpiToCommon30()">🔄 Tiêu chí chung (30đ)</button>
           <button type="button" id="btn-kpi-yearly" class="btn btn-glass-cyan btn-xs hidden" onclick="App.openSubModal('yearly-modal')">📊 Tổng hợp năm</button>
           <button type="button" id="btn-kpi-approval" class="btn btn-glass-emerald btn-xs hidden" onclick="App.chooseOptionApprove()">✅ Duyệt</button>
           <button type="button" id="btn-kpi-admin" class="btn btn-glass-dark btn-xs hidden" onclick="App.openSubModal('admin-modal')">👑 Admin</button>
-          <button type="button" id="btn-kpi-guide-menu" class="btn btn-glass-amber btn-xs" onclick="PdfGuideViewer.toggleMenu(event)">📖 Xem hướng dẫn chấm KPI ▾</button>
+          <button type="button" id="btn-kpi-guide-menu" class="btn btn-glass-amber btn-xs" onclick="PdfGuideViewer.toggleMenu(event)">📖 Hướng dẫn KPI ▾</button>
           <button type="button" id="btn-kpi-export-menu" class="btn btn-glass-violet btn-xs" onclick="ExportWordND233.openExportMenu()">📥 Xuất kết quả ▾</button>
         </div>
       </div>
@@ -342,7 +344,15 @@
       <span>⋯ Kéo thanh phân cách này lên / xuống để chỉnh kích thước ⋯</span>
     </div>
 
-    <div id="kpi-modal-axis-bar" class="axis-badges" style="padding:5px 12px 2px;margin-bottom:0"></div>
+    <!-- HÀNG 3: BỘ LỌC NHANH THEO TRỤC T1..T6 + TÌM KIẾM ĐẦU VIỆC -->
+    <div id="kpi-filter-bar" class="kpi-filter-bar">
+      <div id="kpi-modal-axis-bar" class="axis-badges"></div>
+      <div class="kpi-search-wrap">
+        <input type="text" id="kpi-search-input" class="kpi-search-inp" placeholder="🔍 Tìm mã SP hoặc tên đầu việc..." oninput="ModalKPI.onSearchInput(this.value)" />
+        <button type="button" id="kpi-search-clear" class="btn btn-outline btn-xs hidden" onclick="ModalKPI.clearFilters()" title="Xóa bộ lọc & tìm kiếm">✕</button>
+        <span id="kpi-filter-count" class="pill"></span>
+      </div>
+    </div>
 
     <!-- BẢNG 16 CỘT -->
     <div class="ws-body" style="padding-top:4px">
@@ -357,7 +367,7 @@
               <th rowspan="2" data-col="5" style="width:145px;min-width:120px"><div class="col-num">[5]</div>Sản phẩm đầu ra</th>
               <th rowspan="2" data-col="6" style="width:155px;min-width:130px"><div class="col-num">[6]</div>Số lượng, ĐVT</th>
               <th rowspan="2" data-col="7" style="width:145px;min-width:120px"><div class="col-num">[7]</div>SL, CL, Tiến độ</th>
-              <th rowspan="2" data-col="8" style="width:72px;min-width:64px"><div class="col-num">[8]</div>Điểm giao</th>
+              <th rowspan="2" data-col="8" class="col8-th" style="width:48px;min-width:44px;max-width:54px"><div class="col-num">[8]</div>Đ.giao</th>
               <th rowspan="2" data-col="9" style="width:190px;min-width:155px"><div class="col-num">[9]</div>Kết quả và căn cứ chấm</th>
               <th rowspan="2" data-col="10" style="width:360px;min-width:300px">
                 <div class="col-num">[10]</div>Phân loại kết quả
@@ -372,8 +382,8 @@
               <th colspan="2" data-col="16" style="width:240px"><div class="col-num">[16]</div>Minh chứng / nơi lưu</th>
             </tr>
             <tr>
-              <th data-col="16" style="width:120px;min-width:105px">Upload / Kéo-thả minh chứng</th>
-              <th data-col="16" style="width:120px;min-width:105px">Nơi lưu ở đâu</th>
+              <th data-col="16" style="width:128px;min-width:112px">Upload / Kéo-thả minh chứng</th>
+              <th data-col="16" style="width:112px;min-width:100px">Nơi lưu ở đâu</th>
             </tr>
           </thead>
           <tbody id="kpi-14-tbody"></tbody>
@@ -383,7 +393,7 @@
     </div>
 
     <div class="ws-footer-bar">
-      <div class="btn-group">
+      <div class="btn-group" style="flex:1;min-width:260px">
         <div id="kpi-modal-totals" class="totals-summary"></div>
         <span id="kpi-autosave-status" class="autosave-pill">☁️ Tự động lưu</span>
       </div>
