@@ -28,6 +28,9 @@ window.CommonCriteria = {
   ],
 
   currentPeriodId: null,
+  _autoSaveTimer: null,
+  _dirty: false,
+  _unloadBound: false,
   data: {
     self: {}, dept: {}, principal: {},
     deptApproved: false, principalApproved: false,
@@ -41,10 +44,56 @@ window.CommonCriteria = {
     if (!sel) return;
     sel.innerHTML = window.APP_CONFIG.PERIODS.map(p => `<option value="${p.id}">${p.label}</option>`).join("");
     sel.value = this.currentPeriodId;
-    sel.addEventListener("change", (e) => {
+    sel.addEventListener("change", async (e) => {
+      await this.flushAutoSave();
       this.currentPeriodId = e.target.value;
       this.load();
     });
+    if (!this._unloadBound) {
+      this._unloadBound = true;
+      window.addEventListener("beforeunload", () => this.flushAutoSave());
+    }
+  },
+
+  setAutoSaveLabel(txt) {
+    const el = document.getElementById("cc-autosave-status");
+    if (el) el.innerText = txt;
+  },
+
+  scheduleAutoSave() {
+    this._dirty = true;
+    this.setAutoSaveLabel("⏳ Đang lưu...");
+    if (this._autoSaveTimer) clearTimeout(this._autoSaveTimer);
+    this._autoSaveTimer = setTimeout(() => {
+      this._autoSaveTimer = null;
+      this.persistData(false);
+    }, 450);
+  },
+
+  async flushAutoSave() {
+    if (this._autoSaveTimer) {
+      clearTimeout(this._autoSaveTimer);
+      this._autoSaveTimer = null;
+    }
+    if (this._dirty) {
+      await this.persistData(false);
+    }
+  },
+
+  async persistData(showToast = false) {
+    if (!window.App?.targetUser || !this.currentPeriodId) return;
+    this.collectInputs();
+    await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
+    this._dirty = false;
+    this.setAutoSaveLabel("✅ Đã tự động lưu");
+    if (showToast) {
+      this.render();
+      window.App.refreshChoiceScores();
+      window.App.toast("✅ Đã lưu", "success");
+      if (window.YearlySummary && !document.getElementById("yearly-modal").classList.contains("hidden")) {
+        window.YearlySummary.render();
+      }
+    }
   },
 
   async load() {
@@ -56,6 +105,8 @@ window.CommonCriteria = {
     this.data.principal = this.data.principal || {};
     this.data.deptRowLocks = this.data.deptRowLocks || {};
     this.data.prinRowLocks = this.data.prinRowLocks || {};
+    this._dirty = false;
+    this.setAutoSaveLabel("☁️ Tự động lưu");
     const sel = document.getElementById("common-period-select");
     if (sel) sel.value = this.currentPeriodId;
     this.render();
@@ -81,6 +132,7 @@ window.CommonCriteria = {
       this.data.self[it.code] = it.max;
     });
     this.render();
+    this.scheduleAutoSave();
     if (skipped > 0) window.App.toast(`Đã điền tối đa các dòng đang mở (bỏ qua ${skipped} dòng đã khóa 🔒).`, "");
   },
 
@@ -106,6 +158,7 @@ window.CommonCriteria = {
     this.data[col] = this.data[col] || {};
     this.data[col][code] = val;
     this.updateTotalsOnly();
+    this.scheduleAutoSave();
   },
 
   updateTotalsOnly() {
@@ -134,7 +187,8 @@ window.CommonCriteria = {
       this.data[col] = this.data[col] || {};
       this.data[col][code] = parseFloat(inp.value) || 0;
     });
-    this.data.reason = document.getElementById("cc-reason")?.value || "";
+    const rEl = document.getElementById("cc-reason");
+    if (rEl) this.data.reason = rEl.value || "";
   },
 
   async toggleRowLock(code, level) {
@@ -168,6 +222,7 @@ window.CommonCriteria = {
     }
 
     await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
+    this._dirty = false;
     this.render();
     window.App.refreshChoiceScores();
   },
@@ -192,6 +247,7 @@ window.CommonCriteria = {
     this.ITEMS.forEach(it => { this.data.deptRowLocks[it.code] = nextState; });
 
     await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
+    this._dirty = false;
     this.render();
     window.App.refreshChoiceScores();
     window.App.toast(nextState ? "🔒 Tổ đã duyệt & khóa cột Tổ!" : "🔓 Đã mở khóa cột Tổ!", "success");
@@ -214,6 +270,7 @@ window.CommonCriteria = {
     this.ITEMS.forEach(it => { this.data.prinRowLocks[it.code] = nextState; });
 
     await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
+    this._dirty = false;
     this.render();
     window.App.refreshChoiceScores();
     window.App.toast(nextState ? "🔒 Hiệu trưởng đã duyệt & khóa!" : "🔓 Đã mở khóa cột Hiệu trưởng!", "success");
@@ -245,7 +302,6 @@ window.CommonCriteria = {
         const rowPrinLocked = this.isRowPrinLocked(it.code);
         const anyRowLocked = rowDeptLocked || rowPrinLocked;
 
-        // Cho phép giáo viên sửa cột Tự chấm, cột Tổ và cột Hiệu trưởng; chỉ sau khi khóa mới không cho sửa
         const canSelf = isAdmin || (isSelf && !anyRowLocked);
         const canDept = isAdmin || ((role === "dept_head" || isSelf) && !anyRowLocked);
         const canPrin = isAdmin || (isSelf && !rowPrinLocked);
@@ -324,10 +380,10 @@ window.CommonCriteria = {
          </div>`;
 
     document.getElementById("common-criteria-container").innerHTML = `
-      <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;margin-bottom:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
+      <div class="admin-card" style="margin-bottom:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
         <div>
           <b>CHẤM ĐIỂM TIÊU CHÍ CHUNG 30 ĐIỂM (Biểu mẫu 07 — Phụ lục 5)</b><br/>
-          <span class="muted">Họ và tên: <b>${u.fullName}</b> (${u.jobTitle || "Giáo viên"}) • Kỳ: <b>${pLabel}</b> • <i>(Giáo viên được sửa 3 cột khi chưa khóa 🔒)</i></span>
+          <span class="muted">Họ và tên: <b>${u.fullName}</b> (${u.jobTitle || "Giáo viên"}) • Kỳ: <b>${pLabel}</b> • <i>(Tự động lưu khi nhập hoặc đóng cửa sổ)</i></span>
         </div>
         ${statusPills}
       </div>
@@ -366,18 +422,15 @@ window.CommonCriteria = {
 
       <div style="margin-top:10px">
         <label><b>Căn cứ giải trình khi chấm dưới mức cao nhất:</b></label>
-        <textarea id="cc-reason" rows="2" style="width:100%;margin-top:4px">${this.data.reason || ""}</textarea>
+        <textarea id="cc-reason" rows="2" style="width:100%;margin-top:4px" oninput="CommonCriteria.scheduleAutoSave()">${this.data.reason || ""}</textarea>
       </div>`;
   },
 
   async save() {
-    this.collectInputs();
-    await window.DataService.saveCommonCriteria(window.App.targetUser.id, this.currentPeriodId, this.data);
-    this.render();
-    window.App.refreshChoiceScores();
-    window.App.toast("Đã lưu CHẤM ĐIỂM TIÊU CHÍ CHUNG 30 ĐIỂM!", "success");
-    if (window.YearlySummary && !document.getElementById("yearly-modal").classList.contains("hidden")) {
-      window.YearlySummary.render();
+    if (this._autoSaveTimer) {
+      clearTimeout(this._autoSaveTimer);
+      this._autoSaveTimer = null;
     }
+    await this.persistData(true);
   }
 };
