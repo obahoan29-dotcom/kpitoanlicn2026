@@ -2,6 +2,7 @@ window.DataService = {
   supabase: null,
   isCloudMode: false,
   cloudReady: false,
+  _cloudBootFailed: false,
   _cloudBootPromise: null,
   DEFAULT_PASSWORD: "123456",
 
@@ -13,12 +14,51 @@ window.DataService = {
     if (SUPABASE_URL && SUPABASE_ANON_KEY && window.supabase) {
       this.supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
       this.isCloudMode = true;
-      this.updateSyncBar("🟡 Đang kết nối đồng bộ Cloud Supabase...");
+      this.refreshSyncBar();
       this._cloudBootPromise = this._bootstrapCloud();
     } else {
       this.isCloudMode = false;
-      this.updateSyncBar("🟢 Chế độ chạy độc lập tại máy (LocalStorage + IndexedDB)");
+      this.refreshSyncBar();
     }
+  },
+
+  isSupremeAdminUser() {
+    const cur = window.App?.currentUser;
+    if (!cur || cur.role !== "admin") return false;
+    return Boolean(cur.isSupremeAdmin || cur.permissionLabel === "Tối cao" || cur.username === "admin");
+  },
+
+  refreshSyncBar() {
+    const isSupreme = this.isSupremeAdminUser();
+    if (!this.isCloudMode) {
+      this.updateSyncBar(
+        isSupreme
+          ? "🟢 Chế độ chạy độc lập tại máy (LocalStorage + IndexedDB)"
+          : "🟢 Đã đồng bộ dữ liệu tại máy"
+      );
+      return;
+    }
+    if (this.cloudReady) {
+      this.updateSyncBar(
+        isSupreme
+          ? "🟢 Đang đồng bộ Cloud Supabase (aduenilnkdtdxcrgiawx.supabase.co) + Google Drive GAS — Dùng chung 80+ GV"
+          : "🟢 Đã đồng bộ lên máy chủ (Cloud & Google)"
+      );
+      return;
+    }
+    if (this._cloudBootFailed) {
+      this.updateSyncBar(
+        isSupreme
+          ? "⚠️ Chưa tìm thấy bảng kpi_* trên Supabase (chạy schema.sql trong SQL Editor) — Tạm dùng dữ liệu tại máy"
+          : "🟡 Đang đồng bộ dữ liệu tại máy (Chờ kết nối máy chủ)"
+      );
+      return;
+    }
+    this.updateSyncBar(
+      isSupreme
+        ? "🟡 Đang kết nối đồng bộ Cloud Supabase..."
+        : "🟡 Đang kết nối máy chủ..."
+    );
   },
 
   updateSyncBar(msg) {
@@ -49,11 +89,13 @@ window.DataService = {
 
       this.cleanupAndHydrateLocal();
       this.cloudReady = true;
-      this.updateSyncBar("🟢 Đang đồng bộ Cloud Supabase (aduenilnkdtdxcrgiawx.supabase.co) + Google Drive GAS — Dùng chung 80+ GV");
+      this._cloudBootFailed = false;
+      this.refreshSyncBar();
     } catch (err) {
       console.warn("Supabase chưa sẵn sàng, tạm dùng dữ liệu tại máy:", err);
       this.cloudReady = false;
-      this.updateSyncBar("⚠️ Chưa tìm thấy bảng kpi_* trên Supabase (chạy schema.sql trong SQL Editor) — Tạm dùng dữ liệu tại máy");
+      this._cloudBootFailed = true;
+      this.refreshSyncBar();
     }
   },
 
@@ -180,7 +222,8 @@ window.DataService = {
     if (remRows.length) await this.supabase.from("kpi_yearly_remarks").upsert(remRows);
 
     this.cloudReady = true;
-    this.updateSyncBar("🟢 Đang đồng bộ Cloud Supabase (aduenilnkdtdxcrgiawx.supabase.co) + Google Drive GAS — Dùng chung 80+ GV");
+    this._cloudBootFailed = false;
+    this.refreshSyncBar();
     if (showToast) window.App?.toast("☁️ Đã đẩy toàn bộ dữ liệu lên Supabase thành công!", "success");
   },
 
@@ -230,7 +273,7 @@ window.DataService = {
     (rRes.data || []).forEach(r => { db.yearlyRemarks[r.user_id] = r.remarks || {}; });
 
     this.saveLocalDB(db);
-    if (showToast) window.App?.toast("🔄 Đã tải dữ liệu mới nhất từ Supabase!", "success");
+    if (showToast) window.App?.toast("🔄 Đã tải dữ liệu mới nhất từ máy chủ!", "success");
   },
 
   async _syncSettingsRow() {
@@ -722,7 +765,7 @@ window.DataService = {
       if (this.cloudReady && this.supabase) {
         await this.pushLocalDbToCloud(false);
       }
-      window.App.toast("Đã khôi phục dữ liệu từ JSON & đồng bộ lên Cloud!", "success");
+      window.App.toast("Đã khôi phục dữ liệu từ JSON!", "success");
       location.reload();
     }
   }
