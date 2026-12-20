@@ -239,6 +239,18 @@ window.DataService = {
     }));
     if (remRows.length) await this.supabase.from("kpi_yearly_remarks").upsert(remRows);
 
+    if (db.portalNews && Array.isArray(db.portalNews.blocks)) {
+      try {
+        await this.supabase.from("kpi_portal_articles").upsert({
+          id: 1,
+          payload: db.portalNews,
+          updated_at: new Date().toISOString()
+        });
+      } catch (e) {
+        console.warn("Bảng kpi_portal_articles chưa tạo trên Supabase:", e);
+      }
+    }
+
     this.cloudReady = true;
     this._cloudBootFailed = false;
     this.refreshSyncBar();
@@ -319,13 +331,22 @@ window.DataService = {
     db.yearlyRemarks = db.yearlyRemarks || {};
     (rRes.data || []).forEach(r => { db.yearlyRemarks[r.user_id] = r.remarks || {}; });
 
+    // Tải Báo Dân Trí từ bảng riêng kpi_portal_articles (an toàn nếu chưa chạy SQL)
+    try {
+      const pnRes = await this.supabase.from("kpi_portal_articles").select("*").eq("id", 1).maybeSingle();
+      if (!pnRes.error && pnRes.data?.payload && Array.isArray(pnRes.data.payload.blocks)) {
+        db.portalNews = pnRes.data.payload;
+      }
+    } catch (e) {
+      console.warn("Bỏ qua tải kpi_portal_articles:", e);
+    }
+
     this.saveLocalDB(db);
     if (showToast) window.App?.toast("🔄 Đã tải dữ liệu mới nhất từ máy chủ!", "success");
   },
 
   _syncCloudBackground(promise) {
     if (!promise || typeof promise.then !== "function") return;
-    // Supabase JS v2 trả về Thenable (không có .catch trực tiếp) -> bọc Promise.resolve() để không bao giờ lỗi
     Promise.resolve(promise).then(
       (res) => {
         if (res?.error) console.warn("Background cloud sync error:", res.error);
@@ -358,6 +379,42 @@ window.DataService = {
     }
     this._syncCloudBackground(this.supabase.from("kpi_app_settings").upsert(payload));
     return { synced: true };
+  },
+
+  async getPortalNews() {
+    const db = this.getLocalDB();
+    return db.portalNews || null;
+  },
+
+  async savePortalNews(portalNewsData, showToastMsg = false) {
+    const db = this.getLocalDB();
+    db.portalNews = portalNewsData;
+    this.saveLocalDB(db);
+
+    if (this.cloudReady && this.supabase) {
+      const { error } = await this.supabase.from("kpi_portal_articles").upsert({
+        id: 1,
+        payload: portalNewsData,
+        updated_at: new Date().toISOString()
+      });
+      if (error) {
+        console.warn("Sync kpi_portal_articles error:", error);
+        window.App?.toast(
+          "⚠️ Đã lưu tại máy! Hãy chạy 2 dòng SQL tạo bảng kpi_portal_articles trên Supabase để đồng bộ cho toàn trường.",
+          "error"
+        );
+        return { synced: false, error };
+      }
+      if (showToastMsg) {
+        window.App?.toast("✅ Đã lưu & đồng bộ Báo Dân Trí lên Supabase cho toàn trường!", "success");
+      }
+      return { synced: true };
+    }
+
+    if (showToastMsg) {
+      window.App?.toast("✅ Đã lưu bài viết Báo Dân Trí tại máy!", "success");
+    }
+    return { synced: false };
   },
 
   cleanupAndHydrateLocal() {
@@ -410,7 +467,8 @@ window.DataService = {
       },
       kpiSubmissions: {},
       commonCriteria: {},
-      yearlyRemarks: {}
+      yearlyRemarks: {},
+      portalNews: null
     };
     this._memDB = db;
     localStorage.setItem(KEY, JSON.stringify(db));
@@ -837,9 +895,6 @@ window.DataService = {
     this._syncSettingsRow();
   },
 
-  /* =========================================================
-     BACKUP & KHÔI PHỤC 1 PHÁT ĂN NGAY (.ZIP GỒM JSON + MINH CHỨNG)
-  ========================================================= */
   _dataUrlToUint8(dataUrl) {
     const base64 = String(dataUrl || "").split(",")[1] || "";
     const bin = atob(base64);
@@ -1053,6 +1108,14 @@ window.DataService = {
     }
     for (const u of (db.users || [])) {
       await collectVaultId(u?.guidePdf?.localVaultId, u?.guidePdf?.fileName, u?.guidePdf?.mimeType);
+    }
+    for (const blk of (db.portalNews?.blocks || [])) {
+      for (const art of (blk.articles || [])) {
+        await collectVaultId(art?.cover?.localVaultId, "cover.jpg", "image/jpeg");
+        for (const att of (art?.attachments || [])) {
+          await collectVaultId(att?.localVaultId, att?.name, att?.mimeType);
+        }
+      }
     }
 
     const fullPayload = {
