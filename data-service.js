@@ -11,14 +11,47 @@ window.DataService = {
     } else {
       this.isCloudMode = false;
       this.seedDemoLocal();
+      this.cleanupAndHydrateLocal();
     }
+  },
+
+  cleanupAndHydrateLocal() {
+    const db = this.getLocalDB();
+    let changed = false;
+
+    // Tự động xóa tổ tên là "T" (do tồn dư trước đó) nhưng vẫn giữ nguyên các tổ khác
+    if (Array.isArray(db.departments)) {
+      const removedIds = new Set();
+      const filtered = db.departments.filter(d => {
+        const isT = String(d.name || "").trim().toUpperCase() === "T";
+        if (isT) removedIds.add(d.id);
+        return !isT;
+      });
+      if (removedIds.size > 0) {
+        db.departments = filtered;
+        const fallbackDeptId = db.departments[0]?.id || "TO_TOAN_LY_CN";
+        (db.users || []).forEach(u => {
+          if (removedIds.has(u.departmentId)) {
+            u.departmentId = fallbackDeptId;
+          }
+        });
+        changed = true;
+      }
+    }
+
+    // Đồng bộ URL Google Apps Script đã lưu vào APP_CONFIG (nếu Admin đã dán)
+    if (db.settings?.gasDriveWebhookUrl) {
+      window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL = db.settings.gasDriveWebhookUrl;
+    }
+
+    if (changed) this.saveLocalDB(db);
   },
 
   seedDemoLocal() {
     const KEY = "YKB_KPI_DB_V3";
     if (localStorage.getItem(KEY)) return;
     const db = {
-      settings: { topBannerUrl: "", coverPhotoUrl: "", kpiHints: {} },
+      settings: { topBannerUrl: "", coverPhotoUrl: "", kpiHints: {}, gasDriveWebhookUrl: "", guidePdfs: {} },
       departments: JSON.parse(JSON.stringify(window.APP_CONFIG.DEPARTMENTS)),
       users: [
         { id: "u_admin", username: "admin", passwordHash: "123456", fullName: "Quản trị viên Tối cao", jobTitle: "Giáo viên", birthYear: 1982, degree: "ThS", hsl: "4,68", role: "admin", isSupremeAdmin: true, permissionLabel: "Tối cao", departmentId: "TO_VP", emulation: "CSTĐ", mustChangePassword: false, isActive: true },
@@ -102,6 +135,20 @@ window.DataService = {
     this.saveLocalDB(db);
   },
 
+  async addDepartment(name, icon = "🏫") {
+    const cleanName = String(name || "").trim();
+    if (!cleanName) return null;
+    const db = this.getLocalDB();
+    db.departments = db.departments || JSON.parse(JSON.stringify(window.APP_CONFIG.DEPARTMENTS));
+    const slug = this.removeAccents(cleanName).replace(/\s+/g, "_").toUpperCase();
+    let id = `TO_${slug || Date.now()}`;
+    if (db.departments.some(d => d.id === id)) id = `${id}_${Date.now()}`;
+    const newDept = { id, name: cleanName, icon, highlight: "normal", locked: false };
+    db.departments.push(newDept);
+    this.saveLocalDB(db);
+    return newDept;
+  },
+
   async updateDepartment(deptId, patch) {
     const db = this.getLocalDB();
     db.departments = db.departments || JSON.parse(JSON.stringify(window.APP_CONFIG.DEPARTMENTS));
@@ -114,6 +161,16 @@ window.DataService = {
     return null;
   },
 
+  async deleteDepartment(deptId) {
+    const db = this.getLocalDB();
+    db.departments = (db.departments || []).filter(d => d.id !== deptId);
+    const fallbackDeptId = db.departments[0]?.id || "TO_VP";
+    (db.users || []).forEach(u => {
+      if (u.departmentId === deptId) u.departmentId = fallbackDeptId;
+    });
+    this.saveLocalDB(db);
+  },
+
   async getKpiHints() {
     const s = await this.getSettings();
     return s.kpiHints || {};
@@ -124,6 +181,28 @@ window.DataService = {
     db.settings = db.settings || {};
     db.settings.kpiHints = hintsMap;
     this.saveLocalDB(db);
+  },
+
+  async getGuidePdfsMap() {
+    const s = await this.getSettings();
+    return s.guidePdfs || {};
+  },
+
+  async saveGuidePdfMeta(guideId, meta) {
+    const db = this.getLocalDB();
+    db.settings = db.settings || {};
+    db.settings.guidePdfs = db.settings.guidePdfs || {};
+    db.settings.guidePdfs[guideId] = { ...(db.settings.guidePdfs[guideId] || {}), ...meta };
+    this.saveLocalDB(db);
+  },
+
+  async saveGasDriveWebhookUrl(url) {
+    const clean = String(url || "").trim();
+    const db = this.getLocalDB();
+    db.settings = db.settings || {};
+    db.settings.gasDriveWebhookUrl = clean;
+    this.saveLocalDB(db);
+    window.APP_CONFIG.GAS_DRIVE_WEBHOOK_URL = clean;
   },
 
   async resetUserPasswordToDefault(userId) {
@@ -160,7 +239,10 @@ window.DataService = {
   },
 
   async getUsers() { return this.getLocalDB().users || []; },
-  async getDepartments() { return this.getLocalDB().departments || window.APP_CONFIG.DEPARTMENTS; },
+  async getDepartments() {
+    const list = this.getLocalDB().departments || window.APP_CONFIG.DEPARTMENTS;
+    return list.filter(d => String(d.name || "").trim().toUpperCase() !== "T");
+  },
   async getSettings() { return this.getLocalDB().settings || {}; },
 
   async saveVisualSettings(patch) {
