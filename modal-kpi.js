@@ -363,7 +363,6 @@ window.ModalKPI = {
     this.applyColumnVisibility();
     setTimeout(() => {
       this.autoGrowAll();
-      // Cuộn nhẹ tới cuối tbody ngay trên hàng Tổng
       const tbody = document.getElementById("kpi-14-tbody");
       tbody?.lastElementChild?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }, 30);
@@ -375,7 +374,6 @@ window.ModalKPI = {
     el.style.height = Math.max(el.scrollHeight + 6, 40) + "px";
   },
 
-  // Ô số phân số nhỏ gọn sát nhau trên 1 dòng
   autoFitNumInput(el, minPx = 28) {
     if (!el) return;
     const len = String(el.value || "").length;
@@ -491,7 +489,6 @@ window.ModalKPI = {
       </div>`;
   },
 
-  // Gợi ý phân số trong Cột 11 hiển thị đúng kiểu phân số chuẩn tử trên mẫu
   renderFormulaHintHtml(idx, subKey, adminFormulaObj, rowLockedForUser) {
     if (!adminFormulaObj) return "";
     const mult = Number(adminFormulaObj.mult ?? 90);
@@ -715,9 +712,9 @@ window.ModalKPI = {
 
               <td rowspan="3" data-col="16" class="${this.edCls(e, 'ev')}">
                 <div class="ev-upload-cell">
-                  <label class="btn btn-file ev-up-btn ${rowLockedForUser ? "hidden" : ""}">
-                    📷 Up ảnh
-                    <input type="file" multiple accept="image/*,.pdf,.doc,.docx,.xls,.xlsx" hidden onchange="ModalKPI.handleUpload(this, '${this.esc(key)}')" />
+                  <label class="btn btn-file ev-up-btn ${rowLockedForUser ? "hidden" : ""}" title="Upload Ảnh, Video, PDF, Word, Excel (tự đồng bộ vào Google Drive của giáo viên)">
+                    📎 Up minh chứng
+                    <input type="file" multiple accept="image/*,video/*,.pdf,.doc,.docx,.xls,.xlsx" hidden onchange="ModalKPI.handleUpload(this, '${this.esc(key)}')" />
                   </label>
                   <div class="ev-thumb-list" id="ev-list-${this.safeId(key)}">${this.renderEvChips(key, e.evidences || [], rowLockedForUser)}</div>
                 </div>
@@ -954,11 +951,24 @@ window.ModalKPI = {
     this.updateRowCalculatedCells(idx);
   },
 
+  getEvIcon(ev) {
+    const m = String(ev.mimeType || "").toLowerCase();
+    const n = String(ev.name || "").toLowerCase();
+    if (ev.previewUrl) return `<img src="${ev.previewUrl}" alt="mc" />`;
+    if (m.startsWith("video/") || /\.(mp4|mov|webm|avi|mkv)$/i.test(n)) return "🎬";
+    if (m === "application/pdf" || /\.pdf$/i.test(n)) return "📕";
+    if (m.includes("word") || /\.(doc|docx)$/i.test(n)) return "📝";
+    if (m.includes("sheet") || m.includes("excel") || /\.(xls|xlsx)$/i.test(n)) return "📊";
+    if (m.startsWith("image/")) return "🖼️";
+    return "📎";
+  },
+
   renderEvChips(key, list, isLockedRow = false) {
     return list.map((ev, i) => {
-      const thumb = ev.previewUrl ? `<img src="${ev.previewUrl}" alt="mc" />` : (ev.mimeType?.startsWith("image/") ? "🖼️" : "📎");
+      const thumb = this.getEvIcon(ev);
+      const cloudMark = ev.driveUrl ? `<span title="Đã lưu lên Google Drive" style="font-size:10px">☁️</span>` : "";
       const delBtn = isLockedRow ? "" : `<button type="button" onclick="event.stopPropagation();ModalKPI.removeEv('${this.esc(key)}', ${i})" style="border:none;background:none;color:#dc2626;cursor:pointer;font-weight:700">✕</button>`;
-      return `<div class="ev-chip" onclick="ModalKPI.previewEv('${this.esc(key)}', ${i})">${thumb}<span>${this.esc(ev.name.slice(0, 8))}</span>${delBtn}</div>`;
+      return `<div class="ev-chip" title="${this.esc(ev.name)}" onclick="ModalKPI.previewEv('${this.esc(key)}', ${i})">${thumb}<span>${this.esc(ev.name.slice(0, 8))}</span>${cloudMark}${delBtn}</div>`;
     }).join("");
   },
 
@@ -966,7 +976,7 @@ window.ModalKPI = {
     const ev = this.entries[key]?.evidences?.[idx];
     if (!ev) return;
     const url = await window.StorageDual.resolveEvidenceUrl(ev);
-    window.App.openEvidenceModal(ev.name, url, ev.mimeType || "");
+    window.App.openEvidenceModal(ev.name, url, ev.mimeType || "", ev);
   },
 
   onLocChange(el, key, val) {
@@ -982,27 +992,41 @@ window.ModalKPI = {
     const depts = await window.DataService.getDepartments();
     const deptName = depts.find(d => d.id === targetUser.departmentId)?.name || "Chung";
 
-    window.App.toast("Đang nén & lưu minh chứng...", "");
+    window.App.toast("Đang xử lý & lưu minh chứng (Ảnh / Video / PDF / Word)...", "");
     const e = this.ensureEntryNormalized(key);
+    let driveCount = 0;
+
     for (const f of files) {
       const ev = await window.StorageDual.uploadEvidence(f, {
-        schoolYear: window.APP_CONFIG.SCHOOL_YEAR, department: deptName,
-        fullName: targetUser.fullName, username: targetUser.username,
-        periodId: this.currentPeriodId, taskCode: key
+        schoolYear: window.APP_CONFIG.SCHOOL_YEAR,
+        department: deptName,
+        fullName: targetUser.fullName,
+        username: targetUser.username,
+        periodId: this.currentPeriodId,
+        taskCode: key
       });
+      if (ev.driveUrl) driveCount++;
       e.evidences.push(ev);
     }
     const rowLocked = this.isRowLockedForCurrentUser(e);
     document.getElementById(`ev-list-${this.safeId(key)}`).innerHTML = this.renderEvChips(key, e.evidences, rowLocked);
     this.markEdited(fileInput.closest("td"), key, "ev");
     fileInput.value = "";
-    window.App.toast("Đã lưu minh chứng!", "success");
+    window.App.toast(
+      driveCount > 0
+        ? `✅ Đã lưu & đẩy ${driveCount}/${files.length} file lên Drive (minh_chung_ykb122026\\${targetUser.fullName})!`
+        : "✅ Đã lưu minh chứng tại máy!",
+      "success"
+    );
   },
 
-  removeEv(key, idx) {
+  async removeEv(key, idx) {
     const e = this.entries[key];
     if (!e || this.isRowLockedForCurrentUser(e)) return;
-    e.evidences.splice(idx, 1);
+    const removed = e.evidences.splice(idx, 1)[0];
+    if (removed?.driveFileId && window.StorageDual?.trashDriveFile) {
+      window.StorageDual.trashDriveFile(removed.driveFileId);
+    }
     document.getElementById(`ev-list-${this.safeId(key)}`).innerHTML = this.renderEvChips(key, e.evidences, false);
   },
 
