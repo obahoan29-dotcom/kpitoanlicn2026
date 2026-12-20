@@ -18,18 +18,19 @@ window.App = {
     const curQ = window.APP_CONFIG.getCurrentQuarterInfo();
     this.selectedQuarterId = curQ.quarterId;
     this.selectedPeriodId = curQ.periodId;
-    window.CommonCriteria.currentPeriodId = curQ.periodId;
-    window.ModalKPI.currentPeriodId = curQ.periodId;
+    if (window.CommonCriteria) window.CommonCriteria.currentPeriodId = curQ.periodId;
+    if (window.ModalKPI) window.ModalKPI.currentPeriodId = curQ.periodId;
     if (window.ApprovalDashboard) window.ApprovalDashboard.filterPeriodId = curQ.periodId;
 
-    // Vẽ trang chủ NGAY LẬP TỨC từ dữ liệu máy (không chờ mạng)
+    // Gắn sự kiện form đăng nhập trước tiên để đảm bảo không bao giờ bị mất sự kiện
+    document.getElementById("login-form")?.addEventListener("submit", (e) => this.handleLogin(e));
+    document.getElementById("force-pw-form")?.addEventListener("submit", (e) => this.handleForcePassword(e));
+    document.getElementById("profile-form")?.addEventListener("submit", (e) => this.saveProfileModal(e));
+
+    // Vẽ trang chủ NGAY LẬP TỨC từ dữ liệu máy
     this.applyVisuals();
     this.renderPortalQuarters();
     this.renderPortalDepts();
-
-    document.getElementById("login-form").addEventListener("submit", (e) => this.handleLogin(e));
-    document.getElementById("force-pw-form").addEventListener("submit", (e) => this.handleForcePassword(e));
-    document.getElementById("profile-form")?.addEventListener("submit", (e) => this.saveProfileModal(e));
 
     const choicePeriodSel = document.getElementById("choice-period-select");
     if (choicePeriodSel) {
@@ -37,18 +38,18 @@ window.App = {
       choicePeriodSel.value = this.selectedPeriodId;
       choicePeriodSel.addEventListener("change", (e) => {
         this.selectedPeriodId = e.target.value;
-        window.CommonCriteria.currentPeriodId = e.target.value;
-        window.ModalKPI.currentPeriodId = e.target.value;
+        if (window.CommonCriteria) window.CommonCriteria.currentPeriodId = e.target.value;
+        if (window.ModalKPI) window.ModalKPI.currentPeriodId = e.target.value;
         this.refreshChoiceScores();
       });
     }
 
-    window.File1Importer.init();
-    window.ModalKPI.initDropdown();
-    window.CommonCriteria.init();
-    if (window.PdfGuideViewer) window.PdfGuideViewer.init();
-    if (window.AdminPanel.bindForms) window.AdminPanel.bindForms();
-    if (window.AdminPanel.initViewKpiDropdown) window.AdminPanel.initViewKpiDropdown();
+    try { window.File1Importer?.init(); } catch (e) { console.warn(e); }
+    try { window.ModalKPI?.initDropdown(); } catch (e) { console.warn(e); }
+    try { window.CommonCriteria?.init(); } catch (e) { console.warn(e); }
+    try { window.PdfGuideViewer?.init(); } catch (e) { console.warn(e); }
+    try { window.AdminPanel?.bindForms?.(); } catch (e) { console.warn(e); }
+    try { window.AdminPanel?.initViewKpiDropdown?.(); } catch (e) { console.warn(e); }
   },
 
   async onCloudSynced() {
@@ -94,8 +95,8 @@ window.App = {
   selectQuarter(qId, periodId) {
     this.selectedQuarterId = qId;
     this.selectedPeriodId = periodId;
-    window.CommonCriteria.currentPeriodId = periodId;
-    window.ModalKPI.currentPeriodId = periodId;
+    if (window.CommonCriteria) window.CommonCriteria.currentPeriodId = periodId;
+    if (window.ModalKPI) window.ModalKPI.currentPeriodId = periodId;
     if (window.ApprovalDashboard) window.ApprovalDashboard.filterPeriodId = periodId;
     this.renderPortalQuarters();
   },
@@ -237,7 +238,7 @@ window.App = {
     this.openedViaAdminBtn = (mode === "ADMIN_SUPREME");
     const users = await window.DataService.getUsers();
     const adminUsers = users.filter(u =>
-      u.role === "admin" && !u.isPrincipal && u.username.toLowerCase() !== "thanhnc2026"
+      u.role === "admin" && !u.isPrincipal && String(u.username || "").toLowerCase() !== "thanhnc2026"
     );
 
     document.getElementById("login-modal-title").innerText = "👑 Đăng nhập Quản trị viên Tối cao";
