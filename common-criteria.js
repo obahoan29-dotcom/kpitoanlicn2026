@@ -245,9 +245,10 @@ window.CommonCriteria = {
         const rowPrinLocked = this.isRowPrinLocked(it.code);
         const anyRowLocked = rowDeptLocked || rowPrinLocked;
 
+        // Cho phép giáo viên sửa cột Tự chấm, cột Tổ và cột Hiệu trưởng; chỉ sau khi khóa mới không cho sửa
         const canSelf = isAdmin || (isSelf && !anyRowLocked);
-        const canDept = isAdmin || (role === "dept_head" && !anyRowLocked);
-        const canPrin = isAdmin;
+        const canDept = isAdmin || ((role === "dept_head" || isSelf) && !anyRowLocked);
+        const canPrin = isAdmin || (isSelf && !rowPrinLocked);
 
         const deptLockCtrl = (role === "dept_head" || isAdmin)
           ? `<button type="button" class="cc-lock-btn" title="${rowDeptLocked ? "Bấm để bỏ duyệt" : "Bấm để duyệt & khóa dòng này"}" onclick="CommonCriteria.toggleRowLock('${it.code}', 'dept')">${rowDeptLocked ? `<span class="green-lock-badge">🔒</span>` : "🔓"}</button>`
@@ -326,7 +327,7 @@ window.CommonCriteria = {
       <div style="background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:10px 14px;margin-bottom:10px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px">
         <div>
           <b>CHẤM ĐIỂM TIÊU CHÍ CHUNG 30 ĐIỂM (Biểu mẫu 07 — Phụ lục 5)</b><br/>
-          <span class="muted">Họ và tên: <b>${u.fullName}</b> (${u.jobTitle || "Giáo viên"}) • Kỳ: <b>${pLabel}</b></span>
+          <span class="muted">Họ và tên: <b>${u.fullName}</b> (${u.jobTitle || "Giáo viên"}) • Kỳ: <b>${pLabel}</b> • <i>(Giáo viên được sửa 3 cột khi chưa khóa 🔒)</i></span>
         </div>
         ${statusPills}
       </div>
