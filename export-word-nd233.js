@@ -11,6 +11,10 @@ window.ExportWordND233 = {
     muted: "333333"
   },
 
+  ORDERED_QUARTERS: ["Q1_T9_10_11_2026", "Q2_T12_2026_02_2027", "Q3_T3_5_2027", "Q4_T6_2027"],
+  exportMode: "single",
+  cumulativeEndPid: "Q2_T12_2026_02_2027",
+
   SHORT_CC_TITLES: {
     "1.a": "Chủ trương, pháp luật",
     "1.b": "Lập trường, đạo đức, lối sống",
@@ -36,13 +40,111 @@ window.ExportWordND233 = {
     "3.c": "Chủ động trong thẩm quyền"
   },
 
+  getActivePeriodId() {
+    const kpiVisible = !document.getElementById("kpi-modal")?.classList.contains("hidden");
+    const ccVisible = !document.getElementById("common-modal")?.classList.contains("hidden");
+    if (kpiVisible && window.ModalKPI?.currentPeriodId) return window.ModalKPI.currentPeriodId;
+    if (ccVisible && window.CommonCriteria?.currentPeriodId) return window.CommonCriteria.currentPeriodId;
+    return window.App?.selectedPeriodId || window.ModalKPI?.currentPeriodId || window.CommonCriteria?.currentPeriodId || "Q2_T12_2026_02_2027";
+  },
+
+  getQuarterShortInfo(pid) {
+    const p = window.APP_CONFIG.PERIODS.find(x => x.id === pid) || window.APP_CONFIG.PERIODS[1];
+    return p;
+  },
+
   openExportMenu() {
+    this.exportMode = "single";
+    const pid = this.getActivePeriodId();
+    const pObj = this.getQuarterShortInfo(pid);
+    const titleEl = document.getElementById("export-modal-title");
+    if (titleEl) {
+      titleEl.innerText = `📥 Xuất Kết Quả Biểu Mẫu Word (.docx) & Hàng Loạt ZIP — ${pObj.label}`;
+    }
+    document.getElementById("export-cum-range-bar")?.classList.add("hidden");
+
     const role = window.App.currentUser?.role;
     const isAdm = (role === "admin");
     const isRev = (role === "admin" || role === "dept_head");
     document.getElementById("btn-batch-zip-school")?.classList.toggle("hidden", !isAdm);
     document.getElementById("btn-batch-zip-dept")?.classList.toggle("hidden", !isRev);
     document.getElementById("export-forms-modal").classList.remove("hidden");
+  },
+
+  async openCumulativeExportMenu() {
+    this.exportMode = "cumulative";
+    this.cumulativeEndPid = window.App?.selectedPeriodId || window.APP_CONFIG.getCurrentQuarterInfo().periodId;
+
+    const endSel = document.getElementById("export-cum-end-select");
+    if (endSel) {
+      endSel.innerHTML = window.APP_CONFIG.PERIODS.map(p => `<option value="${p.id}">${p.label}</option>`).join("");
+      endSel.value = this.cumulativeEndPid;
+    }
+    document.getElementById("export-cum-range-bar")?.classList.remove("hidden");
+
+    const role = window.App.currentUser?.role;
+    const isAdm = (role === "admin");
+    const isRev = (role === "admin" || role === "dept_head");
+    document.getElementById("btn-batch-zip-school")?.classList.toggle("hidden", !isAdm);
+    document.getElementById("btn-batch-zip-dept")?.classList.toggle("hidden", !isRev);
+
+    await this.refreshCumulativeInfo();
+    document.getElementById("export-forms-modal").classList.remove("hidden");
+  },
+
+  onCumulativeEndChange(pid) {
+    this.cumulativeEndPid = pid;
+    this.refreshCumulativeInfo();
+  },
+
+  getCumulativePids(endPid) {
+    const idx = this.ORDERED_QUARTERS.indexOf(endPid);
+    return this.ORDERED_QUARTERS.slice(0, idx >= 0 ? idx + 1 : 2);
+  },
+
+  getCumulativeOptions() {
+    if (this.exportMode !== "cumulative") return null;
+    const onlyWithData = document.getElementById("export-cum-only-data")?.checked !== false;
+    return {
+      cumulative: true,
+      endPid: this.cumulativeEndPid,
+      onlyWithData
+    };
+  },
+
+  async refreshCumulativeInfo() {
+    const pids = this.getCumulativePids(this.cumulativeEndPid);
+    const pFirst = this.getQuarterShortInfo(pids[0]);
+    const pLast = this.getQuarterShortInfo(pids[pids.length - 1]);
+    const titleEl = document.getElementById("export-modal-title");
+    if (titleEl) {
+      titleEl.innerText = `📥 Xuất KPI Cộng Dồn (Từ ${pFirst.quarter} đến ${pLast.quarter}) — 6 Biểu Mẫu Word (.docx) & ZIP`;
+    }
+
+    const descEl = document.getElementById("export-cum-desc");
+    if (!descEl) return;
+
+    const u = window.App?.targetUser;
+    const activeNames = [];
+    let totalW = 0;
+    if (u) {
+      const tasks = await this.getLiveTasks(u.id);
+      for (const pid of pids) {
+        const pObj = this.getQuarterShortInfo(pid);
+        const kpi = await this.getLivePeriodKPI(u.id, pid);
+        const cc = await this.getLiveCommonCriteria(u.id, pid);
+        const hasKpi = Object.keys(kpi.entries || {}).length > 0 && tasks.length > 0;
+        const hasCc = Object.keys(cc.self || {}).length > 0 || Object.keys(cc.dept || {}).length > 0 || Object.keys(cc.principal || {}).length > 0 || cc.deptApproved || cc.principalApproved;
+        if (hasKpi || hasCc) {
+          activeNames.push(`${pObj.quarter} (×${pObj.weight})`);
+          totalW += pObj.weight;
+        }
+      }
+    }
+    const onlyData = document.getElementById("export-cum-only-data")?.checked !== false;
+    const fullW = pids.reduce((s, pid) => s + (this.getQuarterShortInfo(pid).weight || 1), 0);
+    const activeTxt = activeNames.length ? activeNames.join(" + ") : "Chưa có quý nào nhập liệu (tính theo mức mặc định)";
+    descEl.innerHTML = `Cộng dồn từ <b>${pFirst.quarter}</b> đến <b>${pLast.quarter}</b> • Quý đã có dữ liệu: <b>${activeTxt}</b> • Tổng hệ số chia: <b>${onlyData && totalW ? totalW : fullW}</b> tháng. Vẫn xuất đủ 6 file Word (.docx) như từng quý.`;
   },
 
   esc(str) {
@@ -69,19 +171,6 @@ window.ExportWordND233 = {
     window.App.toast(`Đã xuất file ${filename}!`, "success");
   },
 
-  getActivePeriodId() {
-    const kpiVisible = !document.getElementById("kpi-modal")?.classList.contains("hidden");
-    const ccVisible = !document.getElementById("common-modal")?.classList.contains("hidden");
-    if (kpiVisible && window.ModalKPI?.currentPeriodId) return window.ModalKPI.currentPeriodId;
-    if (ccVisible && window.CommonCriteria?.currentPeriodId) return window.CommonCriteria.currentPeriodId;
-    return window.App?.selectedPeriodId || window.ModalKPI?.currentPeriodId || window.CommonCriteria?.currentPeriodId || "Q2_T12_2026_02_2027";
-  },
-
-  /* =========================================================
-     LẤY DỮ LIỆU TRỰC TIẾP TỪ 2 MODAL:
-     1) CHẤM ĐIỂM TIÊU CHÍ CHUNG 30 ĐIỂM
-     2) CHẤM KPI THEO DANH MỤC CÔNG VIỆC ĐƯỢC GIAO
-  ========================================================= */
   async getSigners(user) {
     const [users, depts] = await Promise.all([
       window.DataService.getUsers(),
@@ -239,6 +328,149 @@ window.ExportWordND233 = {
   },
 
   /* =========================================================
+     CỘNG DỒN TỪ ĐẦU NĂM (QUÝ I) ĐẾN QUÝ ĐANG CHỌN
+  ========================================================= */
+  async buildCumulativeSnapshot(u, endPid, onlyWithData = true) {
+    const pids = this.getCumulativePids(endPid);
+    const [tasks, adminHints, signers] = await Promise.all([
+      this.getLiveTasks(u.id),
+      window.DataService.getKpiHints(),
+      this.getSigners(u)
+    ]);
+
+    const perPeriods = [];
+    for (const pid of pids) {
+      const pObj = this.getQuarterShortInfo(pid);
+      const [kpiData, cc] = await Promise.all([
+        this.getLivePeriodKPI(u.id, pid),
+        this.getLiveCommonCriteria(u.id, pid)
+      ]);
+      const an = this.analyzeKpiRows(tasks, kpiData.entries || {}, adminHints);
+      const ccSum = this.extractCommonBreakdown(cc);
+      const hasCc = Object.keys(cc.self || {}).length > 0 || Object.keys(cc.dept || {}).length > 0 || Object.keys(cc.principal || {}).length > 0 || cc.deptApproved || cc.principalApproved;
+      const hasData = an.hasAnyEntry || hasCc;
+      perPeriods.push({ pid, pObj, weight: pObj.weight || 1, kpiData, cc, an, ccSum, hasData });
+    }
+
+    const withData = perPeriods.filter(p => p.hasData);
+    const usedPeriods = onlyWithData
+      ? (withData.length ? withData : [perPeriods[perPeriods.length - 1]])
+      : perPeriods;
+
+    const totalWeight = usedPeriods.reduce((acc, p) => acc + p.weight, 0) || 1;
+    const wAvg = (getter) => window.KPICalculator.round2(
+      usedPeriods.reduce((acc, p) => acc + Number(getter(p) || 0) * p.weight, 0) / totalWeight
+    );
+
+    // 1. Cộng dồn Tiêu chí chung (30đ)
+    const mergedCC = {
+      self: {}, dept: {}, principal: {},
+      deptApproved: usedPeriods.every(p => p.cc.deptApproved),
+      principalApproved: usedPeriods.every(p => p.cc.principalApproved),
+      reason: usedPeriods.map(p => p.cc.reason ? `[${p.pObj.quarter}] ${p.cc.reason}` : "").filter(Boolean).join("; ")
+    };
+
+    window.CommonCriteria.ITEMS.forEach(it => {
+      mergedCC.self[it.code] = wAvg(p => p.ccSum.val("self", it.code, it.max));
+      mergedCC.dept[it.code] = wAvg(p => p.ccSum.val("dept", it.code, it.max));
+      mergedCC.principal[it.code] = wAvg(p => p.ccSum.val("principal", it.code, it.max));
+    });
+    const b = this.extractCommonBreakdown(mergedCC);
+
+    // 2. Cộng dồn Bảng công việc KPI (70đ)
+    const byAxisSelf = { T1: 0, T2: 0, T3: 0, T4: 0, T5: 0, T6: 0 };
+    const byAxisDept = { T1: 0, T2: 0, T3: 0, T4: 0, T5: 0, T6: 0 };
+    const byAxisPrin = { T1: 0, T2: 0, T3: 0, T4: 0, T5: 0, T6: 0 };
+    const axisMax = { T1: 0, T2: 0, T3: 0, T4: 0, T5: 0, T6: 0 };
+    const axisTasks = { T1: [], T2: [], T3: [], T4: [], T5: [], T6: [] };
+    const axisResults = { T1: [], T2: [], T3: [], T4: [], T5: [], T6: [] };
+
+    let totalCol8 = 0, totalB = 0, totalBDept = 0, totalBPrin = 0;
+    let exceedCount = 0, focusAllOk = true;
+    const unachievedList = [];
+
+    const rows = tasks.map((t, idx) => {
+      const pts = Number(t.points || 0);
+      totalCol8 = window.KPICalculator.round2(totalCol8 + pts);
+
+      const slPct = wAvg(p => p.an.rows[idx]?.m.slPct || 0);
+      const clPct = wAvg(p => p.an.rows[idx]?.m.clPct || 0);
+      const tdPct = wAvg(p => p.an.rows[idx]?.m.tdPct || 0);
+      const kpiTotal = wAvg(p => p.an.rows[idx]?.m.kpiTotal || 0);
+      const selfSc = wAvg(p => p.an.rows[idx]?.selfSc || 0);
+      const deptSc = wAvg(p => p.an.rows[idx]?.deptSc || 0);
+      const prinSc = wAvg(p => p.an.rows[idx]?.prinSc || 0);
+
+      const joinColTxt = (field) => {
+        if (usedPeriods.length === 1) return usedPeriods[0].an.rows[idx]?.[field] || "Chưa nhập";
+        const parts = usedPeriods.map(p => `[${p.pObj.quarter}] ${p.an.rows[idx]?.[field] || "—"}`);
+        return parts.join("; ");
+      };
+
+      const slTxt = joinColTxt("slTxt");
+      const clTxt = joinColTxt("clTxt");
+      const tdTxt = joinColTxt("tdTxt");
+      const locStr = Array.from(new Set(usedPeriods.map(p => p.an.rows[idx]?.locStr).filter(Boolean))).join(" | ")
+        || "Hồ sơ chuyên môn lưu tại tổ/cá nhân";
+
+      if (byAxisSelf[t.axis] !== undefined) {
+        byAxisSelf[t.axis] = window.KPICalculator.round2(byAxisSelf[t.axis] + selfSc);
+        byAxisDept[t.axis] = window.KPICalculator.round2(byAxisDept[t.axis] + deptSc);
+        byAxisPrin[t.axis] = window.KPICalculator.round2(byAxisPrin[t.axis] + prinSc);
+        axisMax[t.axis] = window.KPICalculator.round2(axisMax[t.axis] + pts);
+        axisTasks[t.axis].push(`${t.code}${t.isFocus ? " (*)" : ""} (${this.fmt(pts)}đ): ${t.task}`);
+        axisResults[t.axis].push(`${t.code}: KPI bình quân ${this.fmt(kpiTotal)}% (${usedPeriods.map(p => p.pObj.quarter).join("+")})`);
+      }
+
+      totalB = window.KPICalculator.round2(totalB + selfSc);
+      totalBDept = window.KPICalculator.round2(totalBDept + deptSc);
+      totalBPrin = window.KPICalculator.round2(totalBPrin + prinSc);
+
+      if (kpiTotal >= 96) exceedCount++;
+      if (kpiTotal < 85) {
+        if (t.isFocus) focusAllOk = false;
+        unachievedList.push(`${t.code}${t.isFocus ? " (mục tiêu trọng tâm *)" : ""}: KPI ${this.fmt(kpiTotal)}%`);
+      }
+
+      return {
+        idx, stt: String(t.customStt || (idx + 1)), t, e: {},
+        m: { slPct, clPct, tdPct, kpiTotal, score: selfSc },
+        selfSc, deptSc, prinSc,
+        slTxt, clTxt, tdTxt, fSl: "", fCl: "", fTd: "",
+        locStr
+      };
+    });
+
+    const pFirst = perPeriods[0].pObj;
+    const pLast = perPeriods[perPeriods.length - 1].pObj;
+    const qTagFirst = pFirst.id.split("_")[0];
+    const qTagLast = pLast.id.split("_")[0];
+    const rangeLabel = pFirst.id === pLast.id
+      ? `Cộng dồn ${pFirst.label}`
+      : `Cộng dồn từ ${pFirst.quarter} (${pFirst.label.split(":")[1]?.trim() || ""}) đến ${pLast.quarter} (${pLast.label.split(":")[1]?.trim() || ""})`;
+
+    return {
+      tasks,
+      signers,
+      cc: mergedCC,
+      b,
+      an: {
+        rows, byAxisSelf, byAxisDept, byAxisPrin, axisMax, axisTasks, axisResults,
+        totalCol8, totalB, totalBDept, totalBPrin,
+        exceedCount, totalTasks: tasks.length, focusAllOk, hasAnyEntry: withData.length > 0, unachievedList
+      },
+      perPeriods,
+      usedPeriods,
+      totalWeight,
+      rangeLabel,
+      shortRangeTag: `${qTagFirst}_${qTagLast}`,
+      includedLabel: usedPeriods.map(p => `${p.pObj.quarter} (×${p.weight})`).join(" + "),
+      deptApproved: mergedCC.deptApproved,
+      principalApproved: mergedCC.principalApproved
+    };
+  },
+
+  /* =========================================================
      CÁC HÀM DỰNG THÀNH PHẦN DOCX CHUẨN MẪU HÀNH CHÍNH (TRANG NGANG)
   ========================================================= */
   dxTools() {
@@ -378,7 +610,6 @@ window.ExportWordND233 = {
       ], totalW);
     };
 
-    // QUAN TRỌNG: Trong docx.js, truyền width: 11906, height: 16838 + LANDSCAPE để thư viện tự hoán đổi ra đúng A4 Ngang (16838 x 11906)
     const makeLandscapeDoc = (children) => new D.Document({
       styles: { default: { document: { run: { font: this.FONT, size: 21, color: this.C.black } } } },
       sections: [{
@@ -398,10 +629,19 @@ window.ExportWordND233 = {
   /* =========================================================
      1. BIỂU MẪU 02 (PHỤ LỤC 5) — TRANG NGANG
   ========================================================= */
-  async buildBM02Docx(u) {
+  async buildBM02Docx(u, opts = null) {
     const { D, para, cell, makeTable, headerBlock, userInfoBlock, sigTable, makeLandscapeDoc } = this.dxTools();
     const tasks = await this.getLiveTasks(u.id);
     const { deptName, deptHeadName } = await this.getSigners(u);
+    const timeLabel = opts?.cumulative
+      ? (() => {
+          const pids = this.getCumulativePids(opts.endPid);
+          const p1 = this.getQuarterShortInfo(pids[0]);
+          const p2 = this.getQuarterShortInfo(pids[pids.length - 1]);
+          return `Từ ${p1.quarter} đến ${p2.quarter}`;
+        })()
+      : "Cả năm / Quý ……";
+
     const W = 15400;
     const widths = [550, 1250, 3100, 2250, 2200, 2100, 1250, 900, 1800];
     let totalPts = 0;
@@ -451,7 +691,7 @@ window.ExportWordND233 = {
     const children = [
       ...headerBlock("Biểu mẫu 02 (Phụ lục 5)", W),
       para("DANH MỤC SẢN PHẨM, CÔNG VIỆC GIAO CHO VIÊN CHỨC", { align: D.AlignmentType.CENTER, bold: true, size: 26, before: 60, after: 70 }),
-      ...userInfoBlock(u, deptName, "Kỳ/thời gian theo dõi", "Cả năm / Quý ……"),
+      ...userInfoBlock(u, deptName, "Kỳ/thời gian theo dõi", timeLabel),
       makeTable(widths, [headerRow, ...dataRows, sumRow], W),
       para("Đánh dấu (*) ở cột Trục / mã sản phẩm đối với công việc là mục tiêu trọng tâm của quý (khoản 2 Điều 19 Quy chế). Điều chỉnh (nếu có): Không.", { italic: true, size: 20, before: 70, after: 70 }),
       sigTable(W, [
@@ -465,24 +705,39 @@ window.ExportWordND233 = {
   /* =========================================================
      2. BIỂU MẪU 03 (PHỤ LỤC 5) — TRANG NGANG
   ========================================================= */
-  async buildBM03Docx(u, pid) {
+  async buildBM03Docx(u, pid, opts = null) {
     const { D, run, para, cell, makeTable, headerBlock, userInfoBlock, sigTable, makeLandscapeDoc } = this.dxTools();
-    const pLabel = window.APP_CONFIG.PERIODS.find(p => p.id === pid)?.label || pid;
-    const [tasks, kpiData, cc, adminHints, signers] = await Promise.all([
-      this.getLiveTasks(u.id),
-      this.getLivePeriodKPI(u.id, pid),
-      this.getLiveCommonCriteria(u.id, pid),
-      window.DataService.getKpiHints(),
-      this.getSigners(u)
-    ]);
 
-    const an = this.analyzeKpiRows(tasks, kpiData.entries || {}, adminHints);
-    const ccSum = this.extractCommonBreakdown(cc);
-    const aScore = kpiData.principalApproved ? ccSum.totalA.prin : (kpiData.deptApproved ? ccSum.totalA.dept : ccSum.totalA.self);
-    const bScore = kpiData.principalApproved ? an.totalBPrin : (kpiData.deptApproved ? an.totalBDept : an.totalB);
+    let an, ccSum, pLabel, signers, deptApproved, principalApproved;
+    if (opts?.cumulative) {
+      const snap = opts.snapshot || await this.buildCumulativeSnapshot(u, opts.endPid, opts.onlyWithData);
+      an = snap.an;
+      ccSum = snap.b;
+      signers = snap.signers;
+      deptApproved = snap.deptApproved;
+      principalApproved = snap.principalApproved;
+      pLabel = `${snap.rangeLabel} [${snap.includedLabel}]`;
+    } else {
+      pLabel = window.APP_CONFIG.PERIODS.find(p => p.id === pid)?.label || pid;
+      const [tasks, kpiData, cc, adminHints, sg] = await Promise.all([
+        this.getLiveTasks(u.id),
+        this.getLivePeriodKPI(u.id, pid),
+        this.getLiveCommonCriteria(u.id, pid),
+        window.DataService.getKpiHints(),
+        this.getSigners(u)
+      ]);
+      an = this.analyzeKpiRows(tasks, kpiData.entries || {}, adminHints);
+      ccSum = this.extractCommonBreakdown(cc);
+      signers = sg;
+      deptApproved = kpiData.deptApproved;
+      principalApproved = kpiData.principalApproved;
+    }
+
+    const aScore = principalApproved ? ccSum.totalA.prin : (deptApproved ? ccSum.totalA.dept : ccSum.totalA.self);
+    const bScore = principalApproved ? an.totalBPrin : (deptApproved ? an.totalBDept : an.totalB);
     const totalPeriod = window.KPICalculator.round2(aScore + bScore);
     const avgKpiPct = an.totalCol8 > 0 ? (an.totalB / an.totalCol8) * 100 : 0;
-    const activeAxis = kpiData.principalApproved ? an.byAxisPrin : (kpiData.deptApproved ? an.byAxisDept : an.byAxisSelf);
+    const activeAxis = principalApproved ? an.byAxisPrin : (deptApproved ? an.byAxisDept : an.byAxisSelf);
 
     const W = 15400;
     const widths = [500, 1050, 2850, 3550, 800, 800, 800, 800, 850, 1500, 1900];
@@ -568,7 +823,7 @@ window.ExportWordND233 = {
 
     const children = [
       ...headerBlock("Biểu mẫu 03 (Phụ lục 5)", W),
-      para("BẢNG THEO DÕI VÀ TÍNH ĐIỂM KẾT QUẢ QUÝ", { align: D.AlignmentType.CENTER, bold: true, size: 26, before: 60, after: 70 }),
+      para(opts?.cumulative ? "BẢNG THEO DÕI VÀ TÍNH ĐIỂM KẾT QUẢ CỘNG DỒN" : "BẢNG THEO DÕI VÀ TÍNH ĐIỂM KẾT QUẢ QUÝ", { align: D.AlignmentType.CENTER, bold: true, size: 26, before: 60, after: 70 }),
       ...userInfoBlock(u, signers.deptName, "Quý hoặc thời gian theo dõi", pLabel),
       makeTable(widths, [headerRow, ...dataRows, sumRow], W),
       para("KPI (%) = SL × 20% + CL × 65% + TĐ × 15%; điểm công việc = điểm giao × KPI ÷ 100. Vượt: 100%; đạt: 90%; chưa đạt: 90% × tỷ lệ đáp ứng. Làm tròn điểm từng dòng đến 02 chữ số thập phân.", { italic: true, size: 19, before: 60, after: 60 }),
@@ -595,14 +850,26 @@ window.ExportWordND233 = {
   /* =========================================================
      3. BIỂU MẪU 07 (PHỤ LỤC 5) — TRANG NGANG
   ========================================================= */
-  async buildBM07Docx(u, pid) {
+  async buildBM07Docx(u, pid, opts = null) {
     const { D, run, para, cell, makeTable, headerBlock, sigTable, makeLandscapeDoc } = this.dxTools();
-    const [cc, signers] = await Promise.all([
-      this.getLiveCommonCriteria(u.id, pid),
-      this.getSigners(u)
-    ]);
-    const pLabel = window.APP_CONFIG.PERIODS.find(p => p.id === pid)?.label || pid;
-    const b = this.extractCommonBreakdown(cc);
+
+    let cc, signers, b, pLabel;
+    if (opts?.cumulative) {
+      const snap = opts.snapshot || await this.buildCumulativeSnapshot(u, opts.endPid, opts.onlyWithData);
+      cc = snap.cc;
+      signers = snap.signers;
+      b = snap.b;
+      pLabel = `${snap.rangeLabel} [${snap.includedLabel}]`;
+    } else {
+      const [cData, sg] = await Promise.all([
+        this.getLiveCommonCriteria(u.id, pid),
+        this.getSigners(u)
+      ]);
+      cc = cData;
+      signers = sg;
+      b = this.extractCommonBreakdown(cc);
+      pLabel = window.APP_CONFIG.PERIODS.find(p => p.id === pid)?.label || pid;
+    }
 
     const W = 15400;
     const outerW = [7550, 300, 7550];
@@ -681,18 +948,21 @@ window.ExportWordND233 = {
   /* =========================================================
      4. BIỂU MẪU 04 (PHỤ LỤC 5) — TRANG NGANG
   ========================================================= */
-  async buildBM04Docx(u) {
+  async buildBM04Docx(u, opts = null) {
     const { D, run, para, cell, makeTable, headerBlock, userInfoBlock, sigTable, makeLandscapeDoc } = this.dxTools();
     const [tasks, signers] = await Promise.all([
       this.getLiveTasks(u.id),
       this.getSigners(u)
     ]);
 
-    const trackIds = ["Q1_T9_10_11_2026", "Q2_T12_2026_02_2027", "Q3_T3_5_2027", "Q4_T6_2027"];
+    const trackIds = opts?.cumulative
+      ? this.getCumulativePids(opts.endPid)
+      : this.ORDERED_QUARTERS;
+
     const pMap = {};
     const qRanks = {};
 
-    for (const pid of trackIds) {
+    for (const pid of this.ORDERED_QUARTERS) {
       const kpi = await this.getLivePeriodKPI(u.id, pid);
       const cc = await this.getLiveCommonCriteria(u.id, pid);
       const an = this.analyzeKpiRows(tasks, kpi.entries || {});
@@ -727,15 +997,21 @@ window.ExportWordND233 = {
     const q2 = pMap["Q2_T12_2026_02_2027"];
     const q3 = pMap["Q3_T3_5_2027"];
     const q4 = pMap["Q4_T6_2027"];
-    const yr = window.KPICalculator.summarizeYear(pMap);
 
-    const hk1A = window.KPICalculator.round2((q1.A * 3 + q2.A * 1) / 4);
-    const hk1B = window.KPICalculator.round2((q1.B * 3 + q2.B * 1) / 4);
-    const hk1Tot = window.KPICalculator.round2(hk1A + hk1B);
+    const allMonthRows = [
+      { pid: "Q1_T9_10_11_2026", label: "Quý I: Tháng 9, 10, 11/2026 (đánh giá gộp 03 tháng)", d: q1, note: "Điểm gộp tính cho 03 tháng (khoản 6 Điều 22)" },
+      { pid: "Q2_T12_2026_02_2027", label: "Tháng 12/2026 (Quý II)", d: q2, note: "Tính theo kết quả đánh giá gộp Quý II" },
+      { pid: "Q2_T12_2026_02_2027", label: "Tháng 01/2027 (Quý II)", d: q2, note: "Tính theo kết quả đánh giá gộp Quý II" },
+      { pid: "Q2_T12_2026_02_2027", label: "Tháng 02/2027 (Quý II)", d: q2, note: "Tính theo kết quả đánh giá gộp Quý II" },
+      { pid: "Q3_T3_5_2027", label: "Tháng 03/2027 (Quý III)", d: q3, note: "Tính theo kết quả đánh giá gộp Quý III" },
+      { pid: "Q3_T3_5_2027", label: "Tháng 04/2027 (Quý III)", d: q3, note: "Tính theo kết quả đánh giá gộp Quý III" },
+      { pid: "Q3_T3_5_2027", label: "Tháng 05/2027 (Quý III)", d: q3, note: "Tính theo kết quả đánh giá gộp Quý III" },
+      { pid: "Q4_T6_2027", label: "Tháng 06/2027 (Quý IV)", d: q4, note: "Tháng cuối năm học 2026–2027" }
+    ];
 
-    const hk2A = window.KPICalculator.round2((q2.A * 2 + q3.A * 3 + q4.A * 1) / 6);
-    const hk2B = window.KPICalculator.round2((q2.B * 2 + q3.B * 3 + q4.B * 1) / 6);
-    const hk2Tot = window.KPICalculator.round2(hk2A + hk2B);
+    const visibleMonthRows = allMonthRows
+      .filter(r => trackIds.includes(r.pid))
+      .map((r, i) => ({ ...r, stt: i + 1 }));
 
     const W = 15400;
     const widths = [650, 3950, 1200, 1200, 1300, 3550, 3550];
@@ -746,18 +1022,7 @@ window.ExportWordND233 = {
         .map((t, i) => cell(t, widths[i], { align: D.AlignmentType.CENTER, vAlign: D.VerticalAlign.CENTER, bold: true, fill: this.C.headerFill, size: 19 }))
     });
 
-    const monthRows = [
-      { stt: 1, label: "Quý I: Tháng 9, 10, 11/2026 (đánh giá gộp 03 tháng)", d: q1, note: "Điểm gộp tính cho 03 tháng (khoản 6 Điều 22)" },
-      { stt: 2, label: "Tháng 12/2026 (Quý II)", d: q2, note: "Tính theo kết quả đánh giá gộp Quý II" },
-      { stt: 3, label: "Tháng 01/2027 (Quý II)", d: q2, note: "Tính theo kết quả đánh giá gộp Quý II" },
-      { stt: 4, label: "Tháng 02/2027 (Quý II)", d: q2, note: "Tính theo kết quả đánh giá gộp Quý II" },
-      { stt: 5, label: "Tháng 03/2027 (Quý III)", d: q3, note: "Tính theo kết quả đánh giá gộp Quý III" },
-      { stt: 6, label: "Tháng 04/2027 (Quý III)", d: q3, note: "Tính theo kết quả đánh giá gộp Quý III" },
-      { stt: 7, label: "Tháng 05/2027 (Quý III)", d: q3, note: "Tính theo kết quả đánh giá gộp Quý III" },
-      { stt: 8, label: "Tháng 06/2027 (Quý IV)", d: q4, note: "Tháng cuối năm học 2026–2027" }
-    ];
-
-    const dataRows = monthRows.map(r => new D.TableRow({
+    const dataRows = visibleMonthRows.map(r => new D.TableRow({
       cantSplit: true,
       children: [
         cell(String(r.stt), widths[0], { align: D.AlignmentType.CENTER }),
@@ -783,23 +1048,57 @@ window.ExportWordND233 = {
       ]
     });
 
-    const children = [
-      ...headerBlock("Biểu mẫu 04 (Phụ lục 5)", W),
-      para("BẢNG THEO DÕI ĐIỂM CÁC KỲ VÀ TỔNG HỢP NĂM", { align: D.AlignmentType.CENTER, bold: true, size: 26, before: 60, after: 70 }),
-      ...userInfoBlock(u, signers.deptName, "Chu kỳ theo Quy chế", "Quý (tổng hợp 10 tháng từ 09/2026 đến 06/2027)   Thời gian thực tế: 10 tháng"),
-      makeTable(widths, [
-        headerRow,
-        ...dataRows,
+    const summaryRows = [];
+    let finalA = 0, finalB = 0, finalTot = 0, cycleText = "", summaryHeadline = "";
+
+    if (opts?.cumulative) {
+      const snap = opts.snapshot || await this.buildCumulativeSnapshot(u, opts.endPid, opts.onlyWithData);
+      const aUse = snap.principalApproved ? snap.b.totalA.prin : (snap.deptApproved ? snap.b.totalA.dept : snap.b.totalA.self);
+      const bUse = snap.principalApproved ? snap.an.totalBPrin : (snap.deptApproved ? snap.an.totalBDept : snap.an.totalB);
+      finalA = aUse;
+      finalB = bUse;
+      finalTot = window.KPICalculator.round2(finalA + finalB);
+      cycleText = `${snap.rangeLabel} (tổng hợp đến quý đang chọn)`;
+      summaryHeadline = `Điểm cộng dồn (${snap.includedLabel}): A ${this.fmt(finalA)}/30; B ${this.fmt(finalB)}/70; Tổng ${this.fmt(finalTot)}/100.`;
+      summaryRows.push(
+        mkSummaryRow(
+          visibleMonthRows.length + 1,
+          `TỔNG HỢP CỘNG DỒN (${snap.rangeLabel})`,
+          finalA, finalB, finalTot,
+          `Bình quân trọng số (${snap.includedLabel})`,
+          "Chuyển vào Biểu mẫu 01 & Phiếu xếp loại",
+          this.C.sumFill
+        )
+      );
+    } else {
+      const yr = window.KPICalculator.summarizeYear(pMap);
+      const hk1A = window.KPICalculator.round2((q1.A * 3 + q2.A * 1) / 4);
+      const hk1B = window.KPICalculator.round2((q1.B * 3 + q2.B * 1) / 4);
+      const hk1Tot = window.KPICalculator.round2(hk1A + hk1B);
+      const hk2A = window.KPICalculator.round2((q2.A * 2 + q3.A * 3 + q4.A * 1) / 6);
+      const hk2B = window.KPICalculator.round2((q2.B * 2 + q3.B * 3 + q4.B * 1) / 6);
+      const hk2Tot = window.KPICalculator.round2(hk2A + hk2B);
+      finalA = yr.year.A; finalB = yr.year.B; finalTot = yr.year.total;
+      cycleText = "Quý (tổng hợp 10 tháng từ 09/2026 đến 06/2027)   Thời gian thực tế: 10 tháng";
+      summaryHeadline = `Điểm năm học ${window.APP_CONFIG.SCHOOL_YEAR}: A ${this.fmt(finalA)}/30; B ${this.fmt(finalB)}/70; Tổng ${this.fmt(finalTot)}/100.`;
+      summaryRows.push(
         mkSummaryRow(9, "Sơ kết Học kỳ I (Tháng 9–12/2026, chia 4)", hk1A, hk1B, hk1Tot, "Tổng hợp Quý I (×3) và Tháng 12", "Trung bình 4 tháng Học kỳ I", this.C.subgrpFill),
         mkSummaryRow(10, "Học kỳ II (Tháng 01–06/2027, chia 6)", hk2A, hk2B, hk2Tot, "Tổng hợp điểm Tháng 01–06/2027", "Trung bình 6 tháng Học kỳ II", this.C.subgrpFill),
-        mkSummaryRow(11, "TỔNG HỢP ĐIỂM NĂM HỌC 2026–2027 (chia 10)", yr.year.A, yr.year.B, yr.year.total, "Tổng hợp 10 tháng năm học", "Chuyển vào Biểu mẫu 01 & Phiếu xếp loại", this.C.sumFill)
-      ], W),
-      para([
-        run(`Điểm năm học ${window.APP_CONFIG.SCHOOL_YEAR}: A ${this.fmt(yr.year.A)}/30; B ${this.fmt(yr.year.B)}/70; Tổng ${this.fmt(yr.year.total)}/100.`, { bold: true, size: 21 })
-      ], { before: 80, after: 30 }),
+        mkSummaryRow(11, "TỔNG HỢP ĐIỂM NĂM HỌC 2026–2027 (chia 10)", finalA, finalB, finalTot, "Tổng hợp 10 tháng năm học", "Chuyển vào Biểu mẫu 01 & Phiếu xếp loại", this.C.sumFill)
+      );
+    }
+
+    const qRankSummary = trackIds.map(pid => `${this.getQuarterShortInfo(pid).quarter}: ${qRanks[pid]}`).join("; ");
+
+    const children = [
+      ...headerBlock("Biểu mẫu 04 (Phụ lục 5)", W),
+      para(opts?.cumulative ? "BẢNG THEO DÕI ĐIỂM CÁC KỲ VÀ TỔNG HỢP CỘNG DỒN" : "BẢNG THEO DÕI ĐIỂM CÁC KỲ VÀ TỔNG HỢP NĂM", { align: D.AlignmentType.CENTER, bold: true, size: 26, before: 60, after: 70 }),
+      ...userInfoBlock(u, signers.deptName, "Chu kỳ theo Quy chế", cycleText),
+      makeTable(widths, [headerRow, ...dataRows, ...summaryRows], W),
+      para([run(summaryHeadline, { bold: true, size: 21 })], { before: 80, after: 30 }),
       para([
         run("Mức đánh giá quý (khoản 7 Điều 22 Quy chế): ", { size: 20 }),
-        run(`Quý I: ${qRanks["Q1_T9_10_11_2026"]}; Quý II: ${qRanks["Q2_T12_2026_02_2027"]}; Quý III: ${qRanks["Q3_T3_5_2027"]}; Quý IV: ${qRanks["Q4_T6_2027"]}.`, { size: 20 })
+        run(`${qRankSummary}.`, { size: 20 })
       ], { before: 20, after: 60 }),
       sigTable(W, [
         { dateLine: "Yên Khánh, ngày … tháng … năm 2027", role: "NGƯỜI TỔNG HỢP", name: u.fullName },
@@ -812,19 +1111,31 @@ window.ExportWordND233 = {
   /* =========================================================
      5. BIỂU MẪU 01 (PHỤ LỤC 5) — TRANG NGANG
   ========================================================= */
-  async buildBM01Docx(u, pid) {
+  async buildBM01Docx(u, pid, opts = null) {
     const { D, run, para, cell, makeTable, headerBlock, userInfoBlock, sigTable, makeLandscapeDoc } = this.dxTools();
-    const pLabel = window.APP_CONFIG.PERIODS.find(p => p.id === pid)?.label || pid;
-    const [tasks, kpiData, cc, remarks, signers] = await Promise.all([
-      this.getLiveTasks(u.id),
-      this.getLivePeriodKPI(u.id, pid),
-      this.getLiveCommonCriteria(u.id, pid),
-      window.DataService.getYearlyRemarks(u.id),
-      this.getSigners(u)
-    ]);
 
-    const an = this.analyzeKpiRows(tasks, kpiData.entries || {});
-    const b = this.extractCommonBreakdown(cc);
+    let an, b, pLabel, remarks, signers;
+    if (opts?.cumulative) {
+      const snap = opts.snapshot || await this.buildCumulativeSnapshot(u, opts.endPid, opts.onlyWithData);
+      an = snap.an;
+      b = snap.b;
+      signers = snap.signers;
+      pLabel = `${snap.rangeLabel} [${snap.includedLabel}]`;
+      remarks = await window.DataService.getYearlyRemarks(u.id);
+    } else {
+      pLabel = window.APP_CONFIG.PERIODS.find(p => p.id === pid)?.label || pid;
+      const [tasks, kpiData, cc, rem, sg] = await Promise.all([
+        this.getLiveTasks(u.id),
+        this.getLivePeriodKPI(u.id, pid),
+        this.getLiveCommonCriteria(u.id, pid),
+        window.DataService.getYearlyRemarks(u.id),
+        this.getSigners(u)
+      ]);
+      an = this.analyzeKpiRows(tasks, kpiData.entries || {});
+      b = this.extractCommonBreakdown(cc);
+      remarks = rem;
+      signers = sg;
+    }
 
     const totSelf = window.KPICalculator.round2(b.totalA.self + an.totalB);
     const totDept = window.KPICalculator.round2(b.totalA.dept + an.totalBDept);
@@ -911,23 +1222,38 @@ window.ExportWordND233 = {
   /* =========================================================
      6. PHIẾU XẾP LOẠI NĐ 233/2026/NĐ-CP — TRANG NGANG
   ========================================================= */
-  async buildND233Docx(customUser = null, customPid = null) {
+  async buildND233Docx(customUser = null, customPid = null, opts = null) {
     const { D, run, para, cell, makeTable, headerBlock, sigTable, makeLandscapeDoc } = this.dxTools();
     const user = customUser || window.App.targetUser;
     if (!user) return null;
 
-    const activePeriodId = customPid || this.getActivePeriodId();
-    const [tasks, kpiData, cc, remarks, adminHints, signers] = await Promise.all([
-      this.getLiveTasks(user.id),
-      this.getLivePeriodKPI(user.id, activePeriodId),
-      this.getLiveCommonCriteria(user.id, activePeriodId),
-      window.DataService.getYearlyRemarks(user.id),
-      window.DataService.getKpiHints(),
-      this.getSigners(user)
-    ]);
-
-    const an = this.analyzeKpiRows(tasks, kpiData.entries || {}, adminHints);
-    const b = this.extractCommonBreakdown(cc);
+    let an, b, cc, remarks, signers, periodSubText;
+    if (opts?.cumulative) {
+      const snap = opts.snapshot || await this.buildCumulativeSnapshot(user, opts.endPid, opts.onlyWithData);
+      an = snap.an;
+      b = snap.b;
+      cc = snap.cc;
+      signers = snap.signers;
+      remarks = await window.DataService.getYearlyRemarks(user.id);
+      periodSubText = `${snap.rangeLabel} (${snap.includedLabel})`;
+    } else {
+      const activePeriodId = customPid || this.getActivePeriodId();
+      const pObj = this.getQuarterShortInfo(activePeriodId);
+      periodSubText = `Năm học ${window.APP_CONFIG.SCHOOL_YEAR} — ${pObj.label}`;
+      const [tasks, kpiData, cData, rem, adminHints, sg] = await Promise.all([
+        this.getLiveTasks(user.id),
+        this.getLivePeriodKPI(user.id, activePeriodId),
+        this.getLiveCommonCriteria(user.id, activePeriodId),
+        window.DataService.getYearlyRemarks(user.id),
+        window.DataService.getKpiHints(),
+        this.getSigners(user)
+      ]);
+      an = this.analyzeKpiRows(tasks, kpiData.entries || {}, adminHints);
+      b = this.extractCommonBreakdown(cData);
+      cc = cData;
+      remarks = rem;
+      signers = sg;
+    }
 
     const totalSelf = window.KPICalculator.round2(b.totalA.self + an.totalB);
     const totalDept = window.KPICalculator.round2(b.totalA.dept + an.totalBDept);
@@ -1132,7 +1458,7 @@ window.ExportWordND233 = {
     const children = [
       ...headerBlock("", W),
       para("PHIẾU XẾP LOẠI CHẤT LƯỢNG VIÊN CHỨC", { align: D.AlignmentType.CENTER, bold: true, size: 26, before: 60, after: 15 }),
-      para(`(Theo mẫu Phụ lục II Nghị định số 233/2026/NĐ-CP) – Năm học ${window.APP_CONFIG.SCHOOL_YEAR}`, { align: D.AlignmentType.CENTER, bold: true, size: 21, before: 10, after: 60 }),
+      para(`(Theo mẫu Phụ lục II Nghị định số 233/2026/NĐ-CP) – ${periodSubText}`, { align: D.AlignmentType.CENTER, bold: true, size: 21, before: 10, after: 60 }),
 
       para(`Họ và tên: ${user.fullName};   Năm sinh: ${user.birthYear || "...."};   Hệ số lương: ${user.hsl || "...."}.`, { size: 21, before: 15, after: 15 }),
       para(`Đơn vị công tác: TRƯỜNG THPT YÊN KHÁNH B;   tổ: ${signers.deptName}.`, { size: 21, before: 15, after: 15 }),
@@ -1232,7 +1558,7 @@ window.ExportWordND233 = {
   },
 
   /* =========================================================
-     CÁC HÀM XUẤT 6 FILE .DOCX & HÀNG LOẠT .ZIP
+     CÁC HÀM XUẤT 6 FILE .DOCX & HÀNG LOẠT .ZIP (HỖ TRỢ CẢ QUÝ ĐƠN & CỘNG DỒN)
   ========================================================= */
   async exportSingleDocx(fileBase, buildDocxFn, fallbackBuildHtmlFn) {
     if (this.hasDocxLib()) {
@@ -1249,46 +1575,68 @@ window.ExportWordND233 = {
     }
   },
 
+  getFileSuffix(u, pid, opts) {
+    if (opts?.cumulative) {
+      const pids = this.getCumulativePids(opts.endPid);
+      const q1 = pids[0].split("_")[0];
+      const q2 = pids[pids.length - 1].split("_")[0];
+      return `CongDon_${q1}_${q2}_${u.username}`;
+    }
+    const qTag = (pid || this.getActivePeriodId()).split("_")[0];
+    return `${qTag}_${u.username}`;
+  },
+
   async exportForm1_BM02() {
     const u = window.App.targetUser;
+    const pid = this.getActivePeriodId();
+    const opts = this.getCumulativeOptions();
     await this.exportSingleDocx(
-      `so 1_Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao_${u.username}`,
-      () => this.buildBM02Docx(u)
+      `so 1_Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao_${this.getFileSuffix(u, pid, opts)}`,
+      () => this.buildBM02Docx(u, opts)
     );
   },
 
   async exportForm2_BM03() {
     const u = window.App.targetUser;
     const pid = this.getActivePeriodId();
+    const opts = this.getCumulativeOptions();
+    if (opts) opts.snapshot = await this.buildCumulativeSnapshot(u, opts.endPid, opts.onlyWithData);
     await this.exportSingleDocx(
-      `so 2_Bieu_mau_03_Bang_theo_doi_tinh_diem_ket_qua_quy_${u.username}`,
-      () => this.buildBM03Docx(u, pid)
+      `so 2_Bieu_mau_03_Bang_theo_doi_tinh_diem_ket_qua_quy_${this.getFileSuffix(u, pid, opts)}`,
+      () => this.buildBM03Docx(u, pid, opts)
     );
   },
 
   async exportForm3_BM07() {
     const u = window.App.targetUser;
     const pid = this.getActivePeriodId();
+    const opts = this.getCumulativeOptions();
+    if (opts) opts.snapshot = await this.buildCumulativeSnapshot(u, opts.endPid, opts.onlyWithData);
     await this.exportSingleDocx(
-      `so 3_Bieu_mau_07_Bang_cham_chi_tiet_tieu_chi_chung_${u.username}`,
-      () => this.buildBM07Docx(u, pid)
+      `so 3_Bieu_mau_07_Bang_cham_chi_tiet_tieu_chi_chung_${this.getFileSuffix(u, pid, opts)}`,
+      () => this.buildBM07Docx(u, pid, opts)
     );
   },
 
   async exportForm4_BM04() {
     const u = window.App.targetUser;
+    const pid = this.getActivePeriodId();
+    const opts = this.getCumulativeOptions();
+    if (opts) opts.snapshot = await this.buildCumulativeSnapshot(u, opts.endPid, opts.onlyWithData);
     await this.exportSingleDocx(
-      `so 4_Bieu_mau_04_Bang_theo_doi_diem_cac_ky_va_tong_hop_nam_${u.username}`,
-      () => this.buildBM04Docx(u)
+      `so 4_Bieu_mau_04_Bang_theo_doi_diem_cac_ky_va_tong_hop_nam_${this.getFileSuffix(u, pid, opts)}`,
+      () => this.buildBM04Docx(u, opts)
     );
   },
 
   async exportForm5_BM01() {
     const u = window.App.targetUser;
     const pid = this.getActivePeriodId();
+    const opts = this.getCumulativeOptions();
+    if (opts) opts.snapshot = await this.buildCumulativeSnapshot(u, opts.endPid, opts.onlyWithData);
     await this.exportSingleDocx(
-      `so 5_Bieu_mau_01_Phieu_tong_hop_diem_danh_gia_vien_chuc_${u.username}`,
-      () => this.buildBM01Docx(u, pid)
+      `so 5_Bieu_mau_01_Phieu_tong_hop_diem_danh_gia_vien_chuc_${this.getFileSuffix(u, pid, opts)}`,
+      () => this.buildBM01Docx(u, pid, opts)
     );
   },
 
@@ -1296,9 +1644,11 @@ window.ExportWordND233 = {
     const u = window.App.targetUser;
     if (!u) return;
     const pid = this.getActivePeriodId();
+    const opts = this.getCumulativeOptions();
+    if (opts) opts.snapshot = await this.buildCumulativeSnapshot(u, opts.endPid, opts.onlyWithData);
     await this.exportSingleDocx(
-      `so 6_Phieu_xep_loai_chat_luong_vien_chuc_ND233_${u.username}`,
-      () => this.buildND233Docx(u, pid),
+      `so 6_Phieu_xep_loai_chat_luong_vien_chuc_ND233_${this.getFileSuffix(u, pid, opts)}`,
+      () => this.buildND233Docx(u, pid, opts),
       () => this.buildND233Html(u, pid)
     );
   },
@@ -1312,6 +1662,7 @@ window.ExportWordND233 = {
     const users = await window.DataService.getUsers();
     const depts = await window.DataService.getDepartments();
     const pid = customPid || this.getActivePeriodId();
+    const baseOpts = this.getCumulativeOptions();
 
     let targetUsers = [];
     let zipLabel = "Toan_Truong";
@@ -1334,13 +1685,18 @@ window.ExportWordND233 = {
       const dName = (depts.find(d => d.id === u.departmentId)?.name || u.departmentId).replace(/[\\/:*?"<>|]/g, "_");
       const folder = zip.folder(`${dName}/${u.fullName} (${u.username})`);
 
+      const userOpts = baseOpts ? { ...baseOpts } : null;
+      if (userOpts) {
+        userOpts.snapshot = await this.buildCumulativeSnapshot(u, userOpts.endPid, userOpts.onlyWithData);
+      }
+
       const [d1, d2, d3, d4, d5, d6] = await Promise.all([
-        this.buildBM02Docx(u),
-        this.buildBM03Docx(u, pid),
-        this.buildBM07Docx(u, pid),
-        this.buildBM04Docx(u),
-        this.buildBM01Docx(u, pid),
-        this.buildND233Docx(u, pid)
+        this.buildBM02Docx(u, userOpts),
+        this.buildBM03Docx(u, pid, userOpts),
+        this.buildBM07Docx(u, pid, userOpts),
+        this.buildBM04Docx(u, userOpts),
+        this.buildBM01Docx(u, pid, userOpts),
+        this.buildND233Docx(u, pid, userOpts)
       ]);
       const [b1, b2, b3, b4, b5, b6] = await Promise.all([
         window.docx.Packer.toBlob(d1),
@@ -1351,16 +1707,18 @@ window.ExportWordND233 = {
         window.docx.Packer.toBlob(d6)
       ]);
 
-      folder.file(`so 1_Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao_${u.username}.docx`, b1);
-      folder.file(`so 2_Bieu_mau_03_Bang_theo_doi_tinh_diem_ket_qua_quy_${u.username}.docx`, b2);
-      folder.file(`so 3_Bieu_mau_07_Bang_cham_chi_tiet_tieu_chi_chung_${u.username}.docx`, b3);
-      folder.file(`so 4_Bieu_mau_04_Bang_theo_doi_diem_cac_ky_va_tong_hop_nam_${u.username}.docx`, b4);
-      folder.file(`so 5_Bieu_mau_01_Phieu_tong_hop_diem_danh_gia_vien_chuc_${u.username}.docx`, b5);
-      folder.file(`so 6_Phieu_xep_loai_chat_luong_vien_chuc_ND233_${u.username}.docx`, b6);
+      const suffix = this.getFileSuffix(u, pid, userOpts);
+      folder.file(`so 1_Bieu_mau_02_Danh_muc_san_pham_cong_viec_giao_${suffix}.docx`, b1);
+      folder.file(`so 2_Bieu_mau_03_Bang_theo_doi_tinh_diem_ket_qua_quy_${suffix}.docx`, b2);
+      folder.file(`so 3_Bieu_mau_07_Bang_cham_chi_tiet_tieu_chi_chung_${suffix}.docx`, b3);
+      folder.file(`so 4_Bieu_mau_04_Bang_theo_doi_diem_cac_ky_va_tong_hop_nam_${suffix}.docx`, b4);
+      folder.file(`so 5_Bieu_mau_01_Phieu_tong_hop_diem_danh_gia_vien_chuc_${suffix}.docx`, b5);
+      folder.file(`so 6_Phieu_xep_loai_chat_luong_vien_chuc_ND233_${suffix}.docx`, b6);
     }
 
+    const zipRangeTag = baseOpts ? `CongDon_${this.getCumulativePids(baseOpts.endPid)[0].split("_")[0]}_${baseOpts.endPid.split("_")[0]}` : pid;
     const blob = await zip.generateAsync({ type: "blob" });
-    this.downloadBlob(`HoSo_KPI_${zipLabel}_${pid}_${new Date().toISOString().slice(0, 10)}.zip`, blob);
+    this.downloadBlob(`HoSo_KPI_${zipLabel}_${zipRangeTag}_${new Date().toISOString().slice(0, 10)}.zip`, blob);
   },
 
   async printND233() {
