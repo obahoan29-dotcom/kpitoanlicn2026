@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>.hidden { display: none !important; }</style>
-  <link rel="stylesheet" href="style.css?v=20261221c" />
+  <link rel="stylesheet" href="style.css?v=20261221d" />
   <!-- Các thư viện ngoài chạy async để không bao giờ làm đơ giao diện khi mạng chậm -->
   <script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
@@ -16,22 +16,23 @@
   <script async src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onload="window.DataService?.attachCloudLate?.()"></script>
   <!-- Các file nội bộ chạy ngay lập tức + có ?v= chống cache cũ -->
-  <script defer src="config.js?v=20261221c"></script>
-  <script defer src="local-vault.js?v=20261221c"></script>
-  <script defer src="guides-data.js?v=20261221c"></script>
-  <script defer src="catalog-templates.js?v=20261221c"></script>
-  <script defer src="kpi-calculator.js?v=20261221c"></script>
-  <script defer src="storage-dual.js?v=20261221c"></script>
-  <script defer src="data-service.js?v=20261221c"></script>
-  <script defer src="file1-importer.js?v=20261221c"></script>
-  <script defer src="pdf-guide-viewer.js?v=20261221c"></script>
-  <script defer src="modal-kpi.js?v=20261221c"></script>
-  <script defer src="common-criteria.js?v=20261221c"></script>
-  <script defer src="yearly-summary.js?v=20261221c"></script>
-  <script defer src="export-word-nd233.js?v=20261221c"></script>
-  <script defer src="approval-dashboard.js?v=20261221c"></script>
-  <script defer src="admin-panel.js?v=20261221c"></script>
-  <script defer src="app.js?v=20261221c"></script>
+  <script defer src="config.js?v=20261221d"></script>
+  <script defer src="local-vault.js?v=20261221d"></script>
+  <script defer src="guides-data.js?v=20261221d"></script>
+  <script defer src="catalog-templates.js?v=20261221d"></script>
+  <script defer src="kpi-calculator.js?v=20261221d"></script>
+  <script defer src="storage-dual.js?v=20261221d"></script>
+  <script defer src="data-service.js?v=20261221d"></script>
+  <script defer src="file1-importer.js?v=20261221d"></script>
+  <script defer src="pdf-guide-viewer.js?v=20261221d"></script>
+  <script defer src="modal-kpi.js?v=20261221d"></script>
+  <script defer src="common-criteria.js?v=20261221d"></script>
+  <script defer src="yearly-summary.js?v=20261221d"></script>
+  <script defer src="export-word-nd233.js?v=20261221d"></script>
+  <script defer src="approval-dashboard.js?v=20261221d"></script>
+  <script defer src="admin-panel.js?v=20261221d"></script>
+  <script defer src="portal-news.js?v=20261221d"></script>
+  <script defer src="app.js?v=20261221d"></script>
 </head>
 <body class="dark-mode">
   <!-- TRANG CHỦ PORTAL -->
@@ -81,6 +82,139 @@
       </div>
       <div id="portal-depts-grid" class="depts-grid"></div>
     </section>
+
+    <!-- KHU VỰC BỐ CỤC KIỂU BÁO DÂN TRÍ DƯỚI CÁC NÚT TỔ -->
+    <section id="portal-news-section" class="portal-card portal-news-shell"></section>
+  </div>
+
+  <!-- MODAL ĐỌC BÀI BÁO KIỂU DÂN TRÍ / ĐỌC WORD -->
+  <div id="portal-news-reader-modal" class="modal-backdrop hidden" style="z-index:156" onclick="if(event.target===this)PortalNews.closeReaderModal()">
+    <div class="modal-box dn-reader-modal-box">
+      <div class="modal-header">
+        <div class="btn-group">
+          <button type="button" class="btn btn-outline btn-xs" onclick="PortalNews.closeReaderModal()">⬅️ Quay lại</button>
+          <h3 id="dn-reader-modal-title" style="margin:0;color:#1e3a8a">📰 Bản tin</h3>
+        </div>
+        <button type="button" class="btn btn-danger btn-xs" onclick="PortalNews.closeReaderModal()">✕ Đóng</button>
+      </div>
+      <div id="dn-reader-body" style="padding:12px 4px"></div>
+    </div>
+  </div>
+
+  <!-- MODAL BIÊN TẬP KHUNG BÀI VIẾT (CHỈ ADMIN) -->
+  <div id="portal-news-editor-modal" class="modal-backdrop hidden" style="z-index:162" onclick="if(event.target===this)PortalNews.closeEditor()">
+    <div class="modal-box" style="max-width:780px">
+      <div class="modal-header">
+        <div class="btn-group">
+          <button type="button" class="btn btn-outline btn-xs" onclick="PortalNews.closeEditor()">⬅️ Hủy</button>
+          <h3 id="dn-editor-modal-title" style="margin:0;color:#1e3a8a">✏️ Soạn thảo Khung Bài viết</h3>
+        </div>
+        <button type="button" class="btn btn-outline btn-xs" onclick="PortalNews.closeEditor()">✕</button>
+      </div>
+      <form class="form-stack" onsubmit="PortalNews.saveEditorForm(event)">
+        <div class="form-2col">
+          <label>
+            <span>Kiểu bố trí khung</span>
+            <select id="dn-ed-layout" onchange="PortalNews.onEditorLayoutChange()"></select>
+          </label>
+          <label>
+            <span>Vị trí cột (trong cụm Dân Trí 3 cột)</span>
+            <select id="dn-ed-column">
+              <option value="left">Cột Trái (Các bài vừa)</option>
+              <option value="center">Cột Giữa (Tiêu điểm lớn)</option>
+              <option value="right">Cột Phải (Tin nhỏ &amp; Tâm điểm)</option>
+              <option value="full">Tràn ngang toàn chiều rộng</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="form-2col">
+          <label>
+            <span>Chuyên mục / Nhãn</span>
+            <input type="text" id="dn-ed-category" placeholder="VD: TIN NỔI BẬT / Tâm điểm / VĂN BẢN" />
+          </label>
+          <label>
+            <span>Tác giả / Đơn vị đăng</span>
+            <input type="text" id="dn-ed-author" placeholder="VD: Ban Giám hiệu / Tổ Toán - Lý - CN" />
+          </label>
+        </div>
+
+        <label>
+          <span>Tiêu đề bài viết *</span>
+          <input type="text" id="dn-ed-title" required placeholder="Nhập tiêu đề bài viết kiểu báo chí..." />
+        </label>
+
+        <label>
+          <span>Tóm tắt ngắn (Sapo hiển thị dưới tiêu đề chính)</span>
+          <textarea id="dn-ed-summary" rows="2" placeholder="Đoạn dẫn ngắn 1–3 câu..."></textarea>
+        </label>
+
+        <!-- KHỐI UPLOAD ẢNH ĐẠI DIỆN CÓ CHỌN CỠ & NÉN LÊN GAS -->
+        <div class="adm-subbox-blue" style="padding:10px 12px">
+          <div style="font-weight:800;margin-bottom:4px">🖼️ Ảnh đại diện bài viết (Tự nén &amp; đẩy lên Google Drive GAS)</div>
+          <div id="dn-ed-px-hint" style="font-size:0.84rem;margin-bottom:8px"></div>
+          <div class="form-2col" style="margin-bottom:8px">
+            <label style="font-size:0.82rem;font-weight:700">
+              <span>Chọn cỡ ảnh khi nén lên GAS</span>
+              <select id="dn-ed-img-size"></select>
+            </label>
+            <label style="font-size:0.82rem;font-weight:700">
+              <span>Tỷ lệ khung ảnh</span>
+              <select id="dn-ed-img-ratio"></select>
+            </label>
+          </div>
+          <div class="btn-group">
+            <label class="btn btn-primary btn-sm btn-file">
+              📤 Chọn &amp; Upload Ảnh đại diện
+              <input type="file" accept="image/*" hidden onchange="PortalNews.onCoverUploadChange(this)" />
+            </label>
+            <button type="button" class="btn btn-glass-violet btn-sm" onclick="PortalNews.setCoverByUrlPrompt()">🔗 Dán Link ảnh</button>
+            <button type="button" class="btn btn-glass-slate btn-sm" onclick="PortalNews.resetDraftCover()">🔄 Ảnh mặc định</button>
+          </div>
+          <div id="dn-ed-upload-status" class="muted" style="font-size:0.8rem;margin-top:5px"></div>
+          <div id="dn-ed-cover-preview" style="margin-top:8px;text-align:center"></div>
+        </div>
+
+        <div class="form-2col">
+          <label>
+            <span>Khi người xem bấm vào khung này thì mở gì?</span>
+            <select id="dn-ed-click-action">
+              <option value="article">📰 Mở bài báo chi tiết kiểu Dân Trí (kèm file đính kèm)</option>
+              <option value="pdf">📕 Mở thẳng file PDF toàn màn hình</option>
+              <option value="word">📝 Mở thẳng nội dung file Word (.docx)</option>
+              <option value="link">🔗 Mở thẳng liên kết ngoài (Link văn bản / YouTube)</option>
+            </select>
+          </label>
+          <label>
+            <span>Liên kết ngoài (nếu chọn mở link ngoài hoặc link PDF Drive)</span>
+            <input type="url" id="dn-ed-ext-url" placeholder="https://..." />
+          </label>
+        </div>
+
+        <label>
+          <span>Nội dung chi tiết bài viết</span>
+          <textarea id="dn-ed-content" rows="5" placeholder="Nhập nội dung đầy đủ bài viết (tách đoạn bằng Enter)..."></textarea>
+        </label>
+
+        <!-- TỆP ĐÍNH KÈM PDF / WORD / ẢNH -->
+        <div class="adm-subbox-green" style="padding:10px 12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:6px">
+            <b>📎 Đính kèm tài liệu (PDF, Word .docx/.doc, Ảnh minh họa)</b>
+            <label class="btn btn-success btn-xs btn-file">
+              ➕ Upload PDF / Word / Ảnh
+              <input type="file" multiple accept=".pdf,.doc,.docx,image/*" hidden onchange="PortalNews.onAttachmentsUploadChange(this)" />
+            </label>
+          </div>
+          <div id="dn-ed-att-status" class="muted" style="font-size:0.78rem;margin-bottom:5px"></div>
+          <div id="dn-ed-att-list" class="dn-ed-att-list"></div>
+        </div>
+
+        <div class="btn-group" style="justify-content:flex-end;margin-top:6px">
+          <button type="button" class="btn btn-outline btn-sm" onclick="PortalNews.closeEditor()">Hủy</button>
+          <button type="submit" class="btn btn-success btn-sm">💾 Lưu &amp; Đăng lên Trang chủ</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- MODAL MÀN HÌNH NHỎ ĐĂNG NHẬP -->
@@ -411,8 +545,8 @@
     <div class="ws-toolbar-rich ws-toolbar-compact">
       <div class="ws-top-row">
         <div class="ws-brand">
-          <button type="button" class="btn btn-glass-slate btn-sm" onclick="PdfGuideViewer.closeFullscreen()">⬅️ Quay lại bảng KPI</button>
-          <b id="pdf-fs-title" style="font-size:1rem">📄 Xem tài liệu hướng dẫn KPI (Toàn màn hình)</b>
+          <button type="button" class="btn btn-glass-slate btn-sm" onclick="PdfGuideViewer.closeFullscreen()">⬅️ Quay lại</button>
+          <b id="pdf-fs-title" style="font-size:1rem">📄 Xem tài liệu PDF (Toàn màn hình)</b>
         </div>
         <div class="btn-group">
           <a id="pdf-fs-newtab" href="#" target="_blank" class="btn btn-glass-blue btn-sm hidden" style="text-decoration:none">🔗 Mở tab riêng</a>
