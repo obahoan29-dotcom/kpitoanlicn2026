@@ -1,6 +1,8 @@
 window.StorageDual = {
+  MAX_GAS_BYTES: 25 * 1024 * 1024, // Giới hạn an toàn HTTP POST lên Google Apps Script
+
   async compressImage(file, maxWidth = 1400, quality = 0.78) {
-    if (!file.type.startsWith("image/")) return file;
+    if (!file.type || !file.type.startsWith("image/")) return file;
     return new Promise((resolve) => {
       const reader = new FileReader();
       reader.onload = (e) => {
@@ -17,8 +19,10 @@ window.StorageDual = {
             resolve(new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" }));
           }, "image/jpeg", quality);
         };
+        img.onerror = () => resolve(file);
         img.src = e.target.result;
       };
+      reader.onerror = () => resolve(file);
       reader.readAsDataURL(file);
     });
   },
@@ -30,6 +34,27 @@ window.StorageDual = {
       r.onerror = reject;
       r.readAsDataURL(file);
     });
+  },
+
+  inferMimeType(file) {
+    if (file.type) return file.type;
+    const ext = String(file.name || "").split(".").pop().toLowerCase();
+    const map = {
+      pdf: "application/pdf",
+      doc: "application/msword",
+      docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      xls: "application/vnd.ms-excel",
+      xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      mp4: "video/mp4",
+      mov: "video/quicktime",
+      webm: "video/webm",
+      avi: "video/x-msvideo",
+      mkv: "video/x-matroska",
+      jpg: "image/jpeg",
+      jpeg: "image/jpeg",
+      png: "image/png"
+    };
+    return map[ext] || "application/octet-stream";
   },
 
   async uploadToCloudinary(file) {
@@ -46,70 +71,156 @@ window.StorageDual = {
     return data.secure_url;
   },
 
-  async uploadToGoogleDrive(file, meta) {
+  async uploadToGoogleDriveEx(file, meta = {}) {
     const { GAS_DRIVE_WEBHOOK_URL } = window.APP_CONFIG;
     if (!GAS_DRIVE_WEBHOOK_URL) return null;
+
+    if (file.size > this.MAX_GAS_BYTES) {
+      window.App?.toast(`⚠️ File "${file.name}" lớn hơn 25MB (vượt mức GAS). Đã lưu tại máy; video >25MB nên tải thẳng lên Drive rồi dán link!`, "error");
+      return null;
+    }
+
+    const category = meta.category || "evidence";
+    const teacherName = String(meta.fullName || meta.username || "Giao_vien")
+      .replace(/[\\/:*?"<>|]/g, "_")
+      .trim();
+
+    const fileName = category === "reference"
+      ? (meta.prefix ? `${meta.prefix}_${file.name}` : file.name)
+      : `${meta.periodId || "ky"}_${meta.taskCode || "nv"}_${file.name}`;
+
+    const folderPath = category === "reference" ? "tai_lieu_tham_khao" : teacherName;
     const base64Full = await this.fileToBase64(file);
     const base64Data = base64Full.split(",")[1];
+
     const res = await fetch(GAS_DRIVE_WEBHOOK_URL, {
       method: "POST",
       body: JSON.stringify({
-        fileName: `${meta.username}_${meta.periodId}_${meta.taskCode}_${file.name}`,
-        mimeType: file.type || "application/octet-stream",
-        folderPath: `${meta.schoolYear}/${meta.department}/${meta.fullName}/${meta.periodId}`,
+        action: "upload",
+        category,
+        teacherName,
+        fileName,
+        mimeType: this.inferMimeType(file),
+        folderPath,
         base64: base64Data
       })
     });
-    const data = await res.json();
-    return data.fileUrl || null;
+
+    const text = await res.text();
+    let data = {};
+    try {
+      data = JSON.parse(text);
+    } catch (e) {
+      throw new Error("GAS không trả về JSON hợp lệ (kiểm tra quyền Web App = 'Bất kỳ ai').");
+    }
+    if (!data.ok) throw new Error(data.error || "GAS upload thất bại");
+    return data;
   },
 
-  // Upload kép Cloudinary + Drive; nếu chưa cấu hình máy chủ thì lưu an toàn vào IndexedDB (LocalVault)
+  async uploadToGoogleDrive(file, meta = {}) {
+    const res = await this.uploadToGoogleDriveEx(file, meta);
+    return res?.fileUrl || null;
+  },
+
+  async pingGas() {
+    const { GAS_DRIVE_WEBHOOK_URL } = window.APP_CONFIG;
+    if (!GAS_DRIVE_WEBHOOK_URL) throw new Error("Chưa nhập đường dẫn GAS Webhook!");
+    const sep = GAS_DRIVE_WEBHOOK_URL.includes("?") ? "&" : "?";
+    const res = await fetch(`${GAS_DRIVE_WEBHOOK_URL}${sep}action=ping`);
+    const data = JSON.parse(await res.text());
+    if (!data.ok) throw new Error(data.error || "GAS phản hồi lỗi");
+    return data;
+  },
+
+  async trashDriveFile(fileId) {
+    const { GAS_DRIVE_WEBHOOK_URL } = window.APP_CONFIG;
+    if (!GAS_DRIVE_WEBHOOK_URL || !fileId) return false;
+    try {
+      const res = await fetch(GAS_DRIVE_WEBHOOK_URL, {
+        method: "POST",
+        body: JSON.stringify({ action: "delete", fileId })
+      });
+      const data = await res.json();
+      return Boolean(data.ok);
+    } catch (_) {
+      return false;
+    }
+  },
+
+  async backupJsonToDrive() {
+    const { GAS_DRIVE_WEBHOOK_URL } = window.APP_CONFIG;
+    if (!GAS_DRIVE_WEBHOOK_URL) {
+      return window.App.toast("Chưa cấu hình đường dẫn GAS Google Drive!", "error");
+    }
+    window.App.toast("Đang đẩy bản sao lưu JSON lên Google Drive...", "");
+    const payload = window.DataService.getLocalDB();
+    const fileName = `DuPhong_KPI_YKB_${new Date().toISOString().slice(0, 10)}.json`;
+    const res = await fetch(GAS_DRIVE_WEBHOOK_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        action: "backup_json",
+        fileName,
+        jsonContent: JSON.stringify(payload, null, 2)
+      })
+    });
+    const data = await res.json();
+    if (!data.ok) throw new Error(data.error || "Sao lưu JSON thất bại");
+    window.App.toast(`✅ Đã sao lưu JSON lên Drive: ${data.folderPath}`, "success");
+    return data;
+  },
+
   async uploadEvidence(rawFile, meta) {
     const processed = await this.compressImage(rawFile);
+    const mimeType = this.inferMimeType(processed);
     let cloudinaryUrl = null;
-    let driveUrl = null;
+    let driveInfo = null;
 
     try {
-      const [cUrl, dUrl] = await Promise.allSettled([
+      const [cUrl, dRes] = await Promise.allSettled([
         this.uploadToCloudinary(processed),
-        this.uploadToGoogleDrive(processed, meta)
+        this.uploadToGoogleDriveEx(processed, { ...meta, category: "evidence" })
       ]);
       if (cUrl.status === "fulfilled") cloudinaryUrl = cUrl.value;
-      if (dUrl.status === "fulfilled") driveUrl = dUrl.value;
+      if (dRes.status === "fulfilled") driveInfo = dRes.value;
     } catch (e) {
       console.warn("Lỗi upload cloud:", e);
     }
 
     let localVaultId = null;
     let thumbDataUrl = "";
-    if (!cloudinaryUrl && !driveUrl && window.LocalVault) {
-      const saved = await window.LocalVault.saveFile(processed);
-      localVaultId = saved.id;
-      if (processed.type.startsWith("image/")) {
-        thumbDataUrl = saved.dataUrl;
+    if (window.LocalVault && processed.size <= 18 * 1024 * 1024) {
+      try {
+        const saved = await window.LocalVault.saveFile(processed);
+        localVaultId = saved.id;
+        if (mimeType.startsWith("image/")) {
+          thumbDataUrl = saved.dataUrl;
+        }
+      } catch (err) {
+        console.warn("LocalVault warning:", err);
       }
     }
 
     return {
       name: processed.name,
-      mimeType: processed.type,
+      mimeType,
       cloudinaryUrl,
-      driveUrl,
+      driveUrl: driveInfo?.fileUrl || null,
+      drivePreviewUrl: driveInfo?.previewUrl || null,
+      driveFileId: driveInfo?.fileId || null,
       localVaultId,
-      previewUrl: cloudinaryUrl || driveUrl || (thumbDataUrl.length < 180000 ? thumbDataUrl : ""),
+      previewUrl: cloudinaryUrl || (thumbDataUrl && thumbDataUrl.length < 180000 ? thumbDataUrl : ""),
       uploadedAt: new Date().toISOString()
     };
   },
 
-  // Lấy URL xem được (từ Cloud hoặc IndexedDB)
   async resolveEvidenceUrl(ev) {
-    if (ev.cloudinaryUrl) return ev.cloudinaryUrl;
-    if (ev.driveUrl) return ev.driveUrl;
     if (ev.localVaultId && window.LocalVault) {
       const rec = await window.LocalVault.getFile(ev.localVaultId);
       if (rec?.dataUrl) return rec.dataUrl;
     }
+    if (ev.cloudinaryUrl) return ev.cloudinaryUrl;
+    if (ev.drivePreviewUrl) return ev.drivePreviewUrl;
+    if (ev.driveUrl) return ev.driveUrl;
     return ev.previewUrl || "";
   }
 };
