@@ -1,7 +1,8 @@
 window.StorageDual = {
   MAX_GAS_BYTES: 25 * 1024 * 1024, // Giới hạn an toàn HTTP POST lên Google Apps Script
 
-  async compressImage(file, maxWidth = 1400, quality = 0.78) {
+  // Tự động nén mạnh mọi ảnh minh chứng (giảm 75%-85% dung lượng mà vẫn sắc nét chữ viết/chứng nhận)
+  async compressImage(file, maxWidth = 1280, quality = 0.72) {
     if (!file.type || !file.type.startsWith("image/")) return file;
     return new Promise((resolve) => {
       const reader = new FileReader();
@@ -10,12 +11,14 @@ window.StorageDual = {
         img.onload = () => {
           const scale = Math.min(1, maxWidth / img.width);
           const canvas = document.createElement("canvas");
-          canvas.width = Math.round(img.width * scale);
-          canvas.height = Math.round(img.height * scale);
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
           const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
           canvas.toBlob((blob) => {
-            if (!blob) return resolve(file);
+            if (!blob || blob.size >= file.size) return resolve(file);
             resolve(new File([blob], file.name.replace(/\.\w+$/, ".jpg"), { type: "image/jpeg" }));
           }, "image/jpeg", quality);
         };
@@ -109,7 +112,7 @@ window.StorageDual = {
     if (!GAS_DRIVE_WEBHOOK_URL) return null;
 
     if (file.size > this.MAX_GAS_BYTES) {
-      window.App?.toast(`⚠️ File "${file.name}" lớn hơn 25MB (vượt mức GAS). Đã lưu tại máy; video >25MB nên tải thẳng lên Drive rồi dán link!`, "error");
+      window.App?.toast(`⚠️ File "${file.name}" > 25MB (vượt ngưỡng GAS). Đã giữ nguyên chất lượng tại máy; video/tệp quá lớn nên tải thẳng lên Drive rồi dán link!`, "error");
       return null;
     }
 
@@ -203,8 +206,14 @@ window.StorageDual = {
   },
 
   async uploadEvidence(rawFile, meta) {
-    const processed = await this.compressImage(rawFile);
+    // Chỉ nén Ảnh; giữ nguyên chất lượng PDF / Word / Video
+    const processed = await this.compressImage(rawFile, 1280, 0.72);
     const mimeType = this.inferMimeType(processed);
+
+    if (!mimeType.startsWith("image/") && processed.size > this.MAX_GAS_BYTES) {
+      window.App?.toast(`⚠️ File "${processed.name}" nặng ${(processed.size / (1024 * 1024)).toFixed(1)}MB (>25MB), có thể vượt giới hạn tải thẳng lên Drive!`, "error");
+    }
+
     let cloudinaryUrl = null;
     let driveInfo = null;
 
@@ -241,7 +250,7 @@ window.StorageDual = {
       drivePreviewUrl: driveInfo?.previewUrl || null,
       driveFileId: driveInfo?.fileId || null,
       localVaultId,
-      previewUrl: cloudinaryUrl || (thumbDataUrl && thumbDataUrl.length < 180000 ? thumbDataUrl : ""),
+      previewUrl: cloudinaryUrl || (thumbDataUrl && thumbDataUrl.length < 120000 ? thumbDataUrl : ""),
       uploadedAt: new Date().toISOString()
     };
   },
