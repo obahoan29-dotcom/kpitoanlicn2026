@@ -262,7 +262,7 @@ window.AdminPanel = {
              <button type="button" class="btn btn-glass-amber btn-xs" onclick="AdminPanel.backupToDrive()">☁️ Sao lưu JSON</button>
            </div>
            <div id="adm-gas-status" style="font-size:0.76rem;margin-top:4px;opacity:0.9">
-             Đích lưu Admin: <code>du_lieu_kpi_ykb_tu122026\\tai_lieu_tham_khao</code> | GV: <code>minh_chung_ykb122026\\&lt;Tên GV&gt;</code>
+             Đích lưu Admin: <code>tai_lieu_tham_khao</code> | Bài báo: <code>bai_viet_portal</code> | GV: <code>&lt;Tên GV&gt;</code>
            </div>
          </div>`
       : `<div class="adm-subbox-green" style="margin-bottom:8px;font-size:0.82rem">
@@ -272,16 +272,15 @@ window.AdminPanel = {
     document.getElementById("admin-panel-container").innerHTML = `
       <div class="adm-cloud-bar ${cloudOn ? "" : "is-warn"}">
         <div style="font-size:0.88rem">${cloudBannerText}</div>
-        ${isSupreme ? `
-          <div class="btn-group">
+        <div class="btn-group">
+          <button type="button" class="btn btn-glass-violet btn-xs" onclick="App.openHomepageNewsEditor()">📰 Biên tập Báo Dân Trí (Trang chủ)</button>
+          ${isSupreme ? `
             <button type="button" class="btn btn-glass-blue btn-xs" onclick="AdminPanel.pushToSupabase()">☁️ Đẩy toàn bộ dữ liệu máy lên Supabase</button>
             <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.pullFromSupabase()">🔄 Tải mới từ Supabase</button>
-          </div>
-        ` : `
-          <div class="btn-group">
+          ` : `
             <button type="button" class="btn btn-glass-emerald btn-xs" onclick="AdminPanel.pullFromSupabase()">🔄 Làm mới dữ liệu</button>
-          </div>
-        `}
+          `}
+        </div>
       </div>
 
       <div class="admin-grid">
@@ -396,11 +395,12 @@ window.AdminPanel = {
   },
 
   async pushToSupabase() {
-    if (!confirm("Xác nhận đẩy toàn bộ dữ liệu trên máy hiện tại (Tổ, Giáo viên, Công việc, Điểm KPI, Gợi ý) lên Supabase?")) return;
+    if (!confirm("Xác nhận đẩy toàn bộ dữ liệu trên máy hiện tại (Tổ, Giáo viên, Công việc, Điểm KPI, Gợi ý, Báo Dân Trí) lên Supabase?")) return;
     try {
       await window.DataService.pushLocalDbToCloud(true);
       await this.render();
       await window.App.renderPortalDepts();
+      await window.PortalNews?.render?.();
     } catch (err) {
       window.App.toast("❌ Lỗi đẩy Supabase: " + err.message, "error");
     }
@@ -413,6 +413,7 @@ window.AdminPanel = {
       await window.App.applyVisuals();
       await window.App.renderPortalDepts();
       await window.App.populateTargetUserDropdown();
+      await window.PortalNews?.render?.();
     } catch (err) {
       window.App.toast("❌ Lỗi tải dữ liệu: " + err.message, "error");
     }
@@ -432,7 +433,7 @@ window.AdminPanel = {
       if (statusEl) statusEl.innerHTML = "⏳ Đang kiểm tra kết nối Google Apps Script...";
       const res = await window.StorageDual.pingGas();
       if (statusEl) {
-        statusEl.innerHTML = `✅ Kết nối thành công! <a href="${this.esc(res.referenceUrl)}" target="_blank" style="color:#60a5fa">Mở tai_lieu_tham_khao</a> • <a href="${this.esc(res.evidenceUrl)}" target="_blank" style="color:#34d399">Mở minh_chung_ykb122026</a>`;
+        statusEl.innerHTML = `✅ Kết nối thành công! <a href="${this.esc(res.referenceUrl)}" target="_blank" style="color:#60a5fa">Mở tai_lieu_tham_khao</a> • <a href="${this.esc(res.evidenceUrl)}" target="_blank" style="color:#34d399">Mở thư mục gốc</a>`;
       }
       window.App.toast("✅ Kết nối GAS Google Drive thành công!", "success");
     } catch (err) {
