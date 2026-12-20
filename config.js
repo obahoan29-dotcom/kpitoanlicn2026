@@ -1,4 +1,3 @@
-// Tạo sẵn 2 ảnh Banner & Ảnh bìa mặc định dạng SVG sắc nét cho Trường THPT Yên Khánh B
 const DEFAULT_TOP_BANNER_SVG = "data:image/svg+xml;utf8," + encodeURIComponent(`
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="220" viewBox="0 0 1600 220">
   <defs>
@@ -48,16 +47,15 @@ window.APP_CONFIG = {
   DEFAULT_BANNER_IMG: DEFAULT_TOP_BANNER_SVG,
   DEFAULT_COVER_IMG: DEFAULT_COVER_PHOTO_SVG,
 
-  SUPABASE_URL: "",
-  SUPABASE_ANON_KEY: "",
+  // KẾT NỐI SUPABASE DỰ ÁN CỦA BẠN
+  SUPABASE_URL: "https://aduenilnkdtdxcrgiawx.supabase.co",
+  SUPABASE_ANON_KEY: "sb_publishable_5x38LVfv8bK3wJjXewBM_A_Kli-oFFk",
+
   ADMIN_API_ENDPOINT: "/api/admin-users",
   CLOUDINARY_CLOUD_NAME: "",
   CLOUDINARY_UPLOAD_PRESET: "",
-
-  // ĐỂ SẴN ĐƯỜNG DẪN GAS CHỜ KẾT NỐI GOOGLE DRIVE (Cũng có thể dán trực tiếp trong Admin Tối cao)
   GAS_DRIVE_WEBHOOK_URL: "",
 
-  // 4 FILE PDF HƯỚNG DẪN CHẤM KPI CHUẨN (GIỮ NGUYÊN BẢN GỐC KHI HIỂN THỊ)
   GUIDE_PDFS: [
     {
       id: "guide_8",
@@ -89,7 +87,6 @@ window.APP_CONFIG = {
     }
   ],
 
-  // TỰ ĐỘNG XÁC ĐỊNH QUÝ HIỆN TẠI THEO THỜI GIAN THỰC
   getCurrentQuarterInfo(date = new Date()) {
     const m = date.getMonth() + 1;
     if (m >= 9 && m <= 11) return { quarterId: "Q1", periodId: "Q1_T9_10_11_2026" };
@@ -99,18 +96,9 @@ window.APP_CONFIG = {
   },
 
   JOB_TITLES: [
-    "Giáo viên",
-    "Hiệu trưởng",
-    "Hiệu phó",
-    "Tổ trưởng",
-    "Tổ phó",
-    "Giáo vụ",
-    "Thiết bị - Thí nghiệm",
-    "Y tế trường học",
-    "Thư viện",
-    "Kế toán",
-    "Thủ quỹ",
-    "Văn thư"
+    "Giáo viên", "Hiệu trưởng", "Hiệu phó", "Tổ trưởng", "Tổ phó",
+    "Giáo vụ", "Thiết bị - Thí nghiệm", "Y tế trường học", "Thư viện",
+    "Kế toán", "Thủ quỹ", "Văn thư"
   ],
 
   JOB_TO_TEMPLATE: {
