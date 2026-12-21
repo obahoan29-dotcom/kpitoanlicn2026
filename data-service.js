@@ -671,9 +671,41 @@ window.DataService = {
   async saveKpiHints(hintsMap) {
     const db = this.getLocalDB();
     db.settings = db.settings || {};
-    db.settings.kpiHints = hintsMap;
+    const existingGemini = db.settings.kpiHints?.__geminiConfig;
+    const nextHints = { ...(hintsMap || {}) };
+    if (existingGemini && !nextHints.__geminiConfig) {
+      nextHints.__geminiConfig = existingGemini;
+    }
+    db.settings.kpiHints = nextHints;
     this.saveLocalDB(db);
     this._syncSettingsRow();
+  },
+
+  async getGeminiConfig() {
+    const s = await this.getSettings();
+    const raw = s?.kpiHints?.__geminiConfig || {};
+    const keys = Array.isArray(raw.keys) ? [raw.keys[0] || "", raw.keys[1] || "", raw.keys[2] || ""] : ["", "", ""];
+    const keyStatuses = Array.isArray(raw.keyStatuses) ? [raw.keyStatuses[0] || "", raw.keyStatuses[1] || "", raw.keyStatuses[2] || ""] : ["", "", ""];
+    return {
+      prompt: String(raw.prompt || ""),
+      keys,
+      activeKeyIndex: Math.min(2, Math.max(0, Number(raw.activeKeyIndex || 0))),
+      keyStatuses,
+      model: String(raw.model || "gemini-3.5-flash-lite")
+    };
+  },
+
+  async saveGeminiConfig(patch) {
+    const cur = await this.getGeminiConfig();
+    const next = { ...cur, ...(patch || {}) };
+    if (Array.isArray(next.keys)) {
+      next.keys = [0, 1, 2].map(i => String(next.keys[i] || "").trim());
+    }
+    const db = this.getLocalDB();
+    db.settings = db.settings || {};
+    db.settings.kpiHints = { ...(db.settings.kpiHints || {}), __geminiConfig: next };
+    this.saveLocalDB(db);
+    return await this._syncSettingsRow(true);
   },
 
   async getGuidePdfsMap() {
