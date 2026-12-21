@@ -87,6 +87,136 @@ window.AdminPanel = {
     });
   },
 
+  async renderGeminiConfigCardHtml() {
+    const cfg = await window.DataService.getGeminiConfig();
+    const activeIdx = cfg.activeKeyIndex || 0;
+    const keyRowsHtml = [0, 1, 2].map(idx => {
+      const val = cfg.keys[idx] || "";
+      const st = cfg.keyStatuses?.[idx] || "";
+      const isAct = (idx === activeIdx);
+      let badge = `<span class="pill" style="font-size:0.72rem">Dự phòng</span>`;
+      if (isAct && val) badge = `<span class="pill pill-open" style="font-size:0.72rem">🟢 Đang dùng</span>`;
+      else if (st === "quota") badge = `<span class="pill pill-locked" style="font-size:0.72rem">🔴 Hết hạn mức</span>`;
+      else if (st === "invalid") badge = `<span class="pill pill-locked" style="font-size:0.72rem">⚠️ Lỗi key</span>`;
+
+      return `
+        <div class="adm-key-row ${isAct ? "is-active-key" : ""}">
+          <div class="adm-key-head">
+            <b>Key ${idx + 1}</b>
+            ${badge}
+          </div>
+          <div class="adm-key-controls">
+            <div class="pw-input-wrap" style="flex:1;min-width:150px">
+              <input type="password" id="adm-gemini-key-${idx}" value="${this.esc(val)}" placeholder="Dán Gemini API Key ${idx + 1} (AIza...)..." style="font-family:monospace;font-size:0.82rem;padding:5px 30px 5px 7px" />
+              <button type="button" class="pw-eye-btn" title="Hiện/Ẩn Key" onclick="App.togglePwVis('adm-gemini-key-${idx}', this)">👁️</button>
+            </div>
+            <button type="button" class="btn btn-glass-blue btn-xs" onclick="AdminPanel.insertGeminiKey(${idx})" title="Chèn nhanh Gemini Key ${idx + 1}">🔑 Chèn Key ${idx + 1}</button>
+            <button type="button" class="btn ${isAct ? "btn-success" : "btn-glass-amber"} btn-xs" onclick="AdminPanel.switchGeminiKey(${idx})" title="Chuyển sang dùng Key ${idx + 1}">${isAct ? "✓ Đang dùng" : "🔄 Dùng Key này"}</button>
+            <button type="button" class="btn btn-glass-cyan btn-xs" onclick="AdminPanel.testGeminiKey(${idx})" title="Kiểm tra Key ${idx + 1}">🔌 Test</button>
+          </div>
+        </div>`;
+    }).join("");
+
+    return `
+      <div class="admin-card" style="margin-bottom:12px">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px">
+          <h3 style="margin:0">🤖 Cấu hình Trợ lý AI Gemini (Dùng cho nút "AI điền tự động" ở Cột 11)</h3>
+          <div class="btn-group">
+            <span class="pill pill-open" style="font-size:0.78rem">⚡ Tự động chuyển Key khi hết hạn mức (${this.esc(cfg.model || "gemini-3.5-flash-lite")})</span>
+            <button type="button" class="btn btn-glass-amber btn-xs" onclick="AdminPanel.switchNextGeminiKey()">🔄 Chuyển Key tiếp theo</button>
+          </div>
+        </div>
+
+        <div class="adm-gemini-grid">
+          <div class="adm-gemini-prompt-col">
+            <label style="font-weight:800;font-size:0.86rem;display:block;margin-bottom:4px">
+              📝 Ô nhập Prompt ra lệnh làm việc cho Gemini AI (Admin tự nhập):
+            </label>
+            <textarea id="adm-gemini-prompt" rows="7" style="width:100%;font-size:0.86rem;line-height:1.42" placeholder="Nhập câu lệnh hướng dẫn Gemini (VD: Dựa vào mẫu Hàng 1 và nội dung cột 4, 5, 6, 7 của từng hàng để điền cột 9, 10, 11 từ Hàng 2 trở đi...)...">${this.esc(cfg.prompt)}</textarea>
+            <div class="btn-group" style="margin-top:7px">
+              <button type="button" class="btn btn-glass-violet btn-xs" onclick="AdminPanel.insertGeminiPromptSample()">📋 Chèn Prompt mẫu gợi ý</button>
+              <button type="button" class="btn btn-success btn-xs" onclick="AdminPanel.saveGeminiSettings()">💾 Lưu Prompt &amp; 3 Key AI</button>
+            </div>
+          </div>
+
+          <div class="adm-gemini-keys-col">
+            <div style="font-weight:800;font-size:0.86rem;margin-bottom:6px">
+              🔑 3 Nút Chèn &amp; Quản lý Gemini API Keys (Tự nhảy Key 1 → 2 → 3 nếu quá tải):
+            </div>
+            <div class="adm-keys-stack">${keyRowsHtml}</div>
+          </div>
+        </div>
+      </div>`;
+  },
+
+  async saveGeminiSettings(showToast = true) {
+    const promptVal = document.getElementById("adm-gemini-prompt")?.value ?? "";
+    const keys = [0, 1, 2].map(i => (document.getElementById(`adm-gemini-key-${i}`)?.value || "").trim());
+    const res = await window.DataService.saveGeminiConfig({ prompt: promptVal, keys });
+    if (showToast) {
+      if (window.DataService.cloudReady && res && !res.synced) {
+        window.App.toast("⚠️ Đã lưu tại máy nhưng chưa đồng bộ được lên Supabase!", "error");
+      } else {
+        window.App.toast("✅ Đã lưu Prompt & 3 Gemini Key (đồng bộ toàn trường)!", "success");
+      }
+    }
+  },
+
+  insertGeminiPromptSample() {
+    const el = document.getElementById("adm-gemini-prompt");
+    if (!el) return;
+    if (el.value.trim() && !confirm("Ô Prompt đang có nội dung. Thay bằng Prompt mẫu gợi ý?")) return;
+    el.value = window.GeminiAI?.DEFAULT_PROMPT || "";
+    el.focus();
+  },
+
+  async insertGeminiKey(idx) {
+    const inp = document.getElementById(`adm-gemini-key-${idx}`);
+    let clip = "";
+    try {
+      if (navigator.clipboard?.readText) {
+        clip = (await navigator.clipboard.readText()).trim();
+      }
+    } catch (_) {}
+    const suggested = (clip && clip.startsWith("AIza")) ? clip : (inp?.value || "");
+    const entered = prompt(`Dán Gemini API Key ${idx + 1} (lấy tại aistudio.google.com/api-keys):`, suggested);
+    if (entered === null) return;
+    const clean = entered.trim();
+    if (inp) inp.value = clean;
+    await this.saveGeminiSettings(false);
+    const curCfg = await window.DataService.getGeminiConfig();
+    const statuses = [...(curCfg.keyStatuses || ["", "", ""])];
+    statuses[idx] = "";
+    await window.DataService.saveGeminiConfig({ keyStatuses: statuses });
+    window.App.toast(`✅ Đã chèn & lưu Gemini Key ${idx + 1}!`, "success");
+    this.render();
+  },
+
+  async switchGeminiKey(idx) {
+    await this.saveGeminiSettings(false);
+    const cfg = await window.DataService.getGeminiConfig();
+    if (!String(cfg.keys?.[idx] || "").trim()) {
+      return window.App.toast(`⚠️ Key ${idx + 1} đang trống, hãy bấm "🔑 Chèn Key ${idx + 1}" trước!`, "error");
+    }
+    await window.DataService.saveGeminiConfig({ activeKeyIndex: idx });
+    window.GeminiAI?.updateToolbarSwitchBtn?.(idx);
+    window.App.toast(`🔄 Đã chuyển sang sử dụng Gemini Key ${idx + 1}!`, "success");
+    this.render();
+  },
+
+  async switchNextGeminiKey() {
+    await this.saveGeminiSettings(false);
+    await window.GeminiAI?.switchNextKey(true);
+    this.render();
+  },
+
+  async testGeminiKey(idx) {
+    await this.saveGeminiSettings(false);
+    window.App.toast(`⏳ Đang kiểm tra Gemini Key ${idx + 1}...`, "");
+    await window.GeminiAI?.testKey(idx);
+    this.render();
+  },
+
   async render() {
     if (window.App.currentUser?.role !== "admin") return;
     this.initViewKpiDropdown();
@@ -101,6 +231,8 @@ window.AdminPanel = {
     const coverPreviewUrl = settings.coverPhotoUrl || "";
     const isSupreme = window.App.currentUser.isSupremeAdmin || window.App.currentUser.permissionLabel === "Tối cao" || window.App.currentUser.username === "admin";
     const cloudOn = window.DataService.cloudReady;
+
+    const geminiCardHtml = await this.renderGeminiConfigCardHtml();
 
     const newsManagerHtml = window.PortalNews?.renderAdminMiniManagerHtml
       ? await window.PortalNews.renderAdminMiniManagerHtml()
@@ -287,6 +419,8 @@ window.AdminPanel = {
         </div>
       </div>
 
+      ${geminiCardHtml}
+
       ${newsManagerHtml}
 
       <div class="admin-grid">
@@ -401,7 +535,7 @@ window.AdminPanel = {
   },
 
   async pushToSupabase() {
-    if (!confirm("Xác nhận đẩy toàn bộ dữ liệu trên máy hiện tại (Tổ, Giáo viên, Công việc, Điểm KPI, Gợi ý, Báo Dân Trí) lên Supabase?")) return;
+    if (!confirm("Xác nhận đẩy toàn bộ dữ liệu trên máy hiện tại (Tổ, Giáo viên, Công việc, Điểm KPI, Gợi ý, Prompt/Key AI, Báo Dân Trí) lên Supabase?")) return;
     try {
       await window.DataService.pushLocalDbToCloud(true);
       await this.render();
