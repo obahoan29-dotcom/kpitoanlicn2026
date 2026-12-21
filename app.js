@@ -36,6 +36,7 @@ window.App = {
       }
     });
 
+    this.updateAdminOnlyControls();
     this.applyVisuals();
     this.renderPortalQuarters();
     this.renderPortalDepts();
@@ -62,6 +63,16 @@ window.App = {
       window.PortalNews?.init?.();
       window.PortalNews?.render?.();
     } catch (e) { console.warn(e); }
+  },
+
+  isAdminSession() {
+    return Boolean(this.currentUser && this.currentUser.role === "admin" && !this._guestGuideMode);
+  },
+
+  updateAdminOnlyControls() {
+    const isAdm = this.isAdminSession();
+    document.getElementById("portal-json-backup-group")?.classList.toggle("hidden", !isAdm);
+    document.getElementById("btn-kpi-save-json")?.classList.toggle("hidden", !isAdm);
   },
 
   initTheme() {
@@ -412,6 +423,7 @@ window.App = {
       this.currentUser = { id: "u_hoan", username: "hoanpc2026", fullName: "Phạm Công Hoan", role: "dept_head", departmentId: "TO_TOAN_LY_CN", permissionLabel: "Toán – Lý – CN (Quản lý tổ)" };
       this.targetUser = this.currentUser;
     }
+    this.updateAdminOnlyControls();
     this.populateTargetUserDropdown().then(() => {
       window.ModalKPI.open(this.selectedPeriodId).then(() => {
         window.PdfGuideViewer?.openDocument("guide_8", "split");
@@ -444,6 +456,7 @@ window.App = {
       window.PortalNews?.render?.();
 
       if (user.mustChangePassword) {
+        this.updateAdminOnlyControls();
         this.openForcePasswordModal(true);
       } else {
         await this.enterMainFlow();
@@ -539,6 +552,7 @@ window.App = {
     if (this.currentUser?.mustChangePassword) {
       this.currentUser = null;
       this.targetUser = null;
+      this.updateAdminOnlyControls();
       window.DataService.refreshSyncBar();
       window.PortalNews?.render?.();
       this.toast("Bạn chưa đổi mật khẩu nên hệ thống đã quay lại trang chủ.", "");
@@ -630,6 +644,7 @@ window.App = {
     const role = this.currentUser.role;
     const canApprove = (role === "admin" || role === "dept_head");
     window.DataService.refreshSyncBar();
+    this.updateAdminOnlyControls();
 
     document.getElementById("btn-kpi-admin").classList.toggle("hidden", role !== "admin");
     document.getElementById("btn-kpi-update-hints")?.classList.toggle("hidden", role !== "admin");
@@ -805,6 +820,7 @@ window.App = {
       this._guestGuideMode = false;
       this.currentUser = null;
       this.targetUser = null;
+      this.updateAdminOnlyControls();
       return;
     }
     this.refreshChoiceScores();
@@ -836,6 +852,7 @@ window.App = {
     this._guestGuideMode = false;
     this.currentUser = null;
     this.targetUser = null;
+    this.updateAdminOnlyControls();
     window.DataService.refreshSyncBar();
     this.renderPortalDepts();
     window.PortalNews?.render?.();
