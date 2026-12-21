@@ -8,7 +8,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>.hidden { display: none !important; }</style>
-  <link rel="stylesheet" href="style.css?v=20261221d" />
+  <link rel="stylesheet" href="style.css?v=20261221e" />
   <!-- Các thư viện ngoài chạy async để không bao giờ làm đơ giao diện khi mạng chậm -->
   <script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
@@ -16,23 +16,23 @@
   <script async src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onload="window.DataService?.attachCloudLate?.()"></script>
   <!-- Các file nội bộ chạy ngay lập tức + có ?v= chống cache cũ -->
-  <script defer src="config.js?v=20261221d"></script>
-  <script defer src="local-vault.js?v=20261221d"></script>
-  <script defer src="guides-data.js?v=20261221d"></script>
-  <script defer src="catalog-templates.js?v=20261221d"></script>
-  <script defer src="kpi-calculator.js?v=20261221d"></script>
-  <script defer src="storage-dual.js?v=20261221d"></script>
-  <script defer src="data-service.js?v=20261221d"></script>
-  <script defer src="file1-importer.js?v=20261221d"></script>
-  <script defer src="pdf-guide-viewer.js?v=20261221d"></script>
-  <script defer src="modal-kpi.js?v=20261221d"></script>
-  <script defer src="common-criteria.js?v=20261221d"></script>
-  <script defer src="yearly-summary.js?v=20261221d"></script>
-  <script defer src="export-word-nd233.js?v=20261221d"></script>
-  <script defer src="approval-dashboard.js?v=20261221d"></script>
-  <script defer src="admin-panel.js?v=20261221d"></script>
-  <script defer src="portal-news.js?v=20261221d"></script>
-  <script defer src="app.js?v=20261221d"></script>
+  <script defer src="config.js?v=20261221e"></script>
+  <script defer src="local-vault.js?v=20261221e"></script>
+  <script defer src="guides-data.js?v=20261221e"></script>
+  <script defer src="catalog-templates.js?v=20261221e"></script>
+  <script defer src="kpi-calculator.js?v=20261221e"></script>
+  <script defer src="storage-dual.js?v=20261221e"></script>
+  <script defer src="data-service.js?v=20261221e"></script>
+  <script defer src="file1-importer.js?v=20261221e"></script>
+  <script defer src="pdf-guide-viewer.js?v=20261221e"></script>
+  <script defer src="modal-kpi.js?v=20261221e"></script>
+  <script defer src="common-criteria.js?v=20261221e"></script>
+  <script defer src="yearly-summary.js?v=20261221e"></script>
+  <script defer src="export-word-nd233.js?v=20261221e"></script>
+  <script defer src="approval-dashboard.js?v=20261221e"></script>
+  <script defer src="admin-panel.js?v=20261221e"></script>
+  <script defer src="portal-news.js?v=20261221e"></script>
+  <script defer src="app.js?v=20261221e"></script>
 </head>
 <body class="dark-mode">
   <!-- TRANG CHỦ PORTAL -->
@@ -63,9 +63,9 @@
 
     <section class="portal-card sync-bar">
       <span>🟢 Đang kết nối máy chủ...</span>
-      <div class="btn-group">
+      <div id="portal-json-backup-group" class="btn-group hidden">
         <button class="btn btn-outline btn-xs" onclick="DataService.exportFullBackupJSON()">💾 Lưu JSON dự phòng</button>
-        <label class="btn btn-outline btn-xs btn-file">📥 Nạp JSON <input type="file" accept=".json" hidden onchange="if(this.files[0])DataService.importFullBackupJSON(this.files[0])" /></label>
+        <label class="btn btn-outline btn-xs btn-file">📥 Nạp JSON <input type="file" accept=".json" hidden onchange="if(this.files[0])DataService.importFullBackupJSON(this.files[0]);this.value=''" /></label>
       </div>
     </section>
 
@@ -501,7 +501,7 @@
               <th rowspan="2" data-col="5" style="width:145px;min-width:120px"><div class="col-num">[5]</div>Sản phẩm đầu ra</th>
               <th rowspan="2" data-col="6" style="width:155px;min-width:130px"><div class="col-num">[6]</div>Số lượng, ĐVT</th>
               <th rowspan="2" data-col="7" style="width:145px;min-width:120px"><div class="col-num">[7]</div>SL, CL, Tiến độ</th>
-              <th rowspan="2" data-col="8" class="col8-th" style="width:48px;min-width:44px;max-width:54px"><div class="col-num">[8]</div>Đ.giao</th>
+              <th rowspan="2" data-col="8" class="col8-th" style="width:68px;min-width:62px;max-width:78px"><div class="col-num">[8]</div>Đ.giao</th>
               <th rowspan="2" data-col="9" style="width:190px;min-width:155px"><div class="col-num">[9]</div>Kết quả và căn cứ chấm</th>
               <th rowspan="2" data-col="10" style="width:360px;min-width:300px">
                 <div class="col-num">[10]</div>Phân loại kết quả
@@ -512,7 +512,7 @@
               <th rowspan="2" data-col="12" style="width:66px;min-width:58px"><div class="col-num">[12]</div>Mức chấm (%)</th>
               <th rowspan="2" data-col="13" style="width:72px;min-width:64px"><div class="col-num">[13]</div>Đóng góp KPI</th>
               <th rowspan="2" data-col="14" style="width:74px;min-width:66px"><div class="col-num">[14]</div>KPI tổng hợp</th>
-              <th rowspan="2" data-col="15" style="width:112px;min-width:102px"><div class="col-num">[15]</div>Điểm đạt<div class="th-note">Tự / Tổ / HT</div></th>
+              <th rowspan="2" data-col="15" class="col15-th" style="width:78px;min-width:74px"><div class="col-num">[15]</div>Điểm đạt<div class="th-note">Tự / Tổ / HT</div></th>
               <th colspan="2" data-col="16" style="width:240px"><div class="col-num">[16]</div>Minh chứng / nơi lưu</th>
             </tr>
             <tr>
@@ -534,7 +534,7 @@
       <div id="kpi-approval-bar" class="btn-group"></div>
       <div class="btn-group">
         <button type="button" class="btn btn-glass-slate btn-xs" onclick="ModalKPI.addRow()">➕ Thêm dòng</button>
-        <button type="button" class="btn btn-glass-amber btn-xs" onclick="DataService.exportFullBackupJSON()">💾 Lưu JSON</button>
+        <button type="button" id="btn-kpi-save-json" class="btn btn-glass-amber btn-xs hidden" onclick="DataService.exportFullBackupJSON()">💾 Lưu JSON</button>
         <button type="button" id="btn-kpi-save-bottom" class="btn btn-glass-emerald btn-sm btn-save-kpi-wide" onclick="ModalKPI.savePeriodKPI()">💾 Lưu toàn bộ KPI</button>
       </div>
     </div>
