@@ -331,7 +331,6 @@ window.DataService = {
     db.yearlyRemarks = db.yearlyRemarks || {};
     (rRes.data || []).forEach(r => { db.yearlyRemarks[r.user_id] = r.remarks || {}; });
 
-    // Tải Báo Dân Trí từ bảng riêng kpi_portal_articles (an toàn nếu chưa chạy SQL)
     try {
       const pnRes = await this.supabase.from("kpi_portal_articles").select("*").eq("id", 1).maybeSingle();
       if (!pnRes.error && pnRes.data?.payload && Array.isArray(pnRes.data.payload.blocks)) {
@@ -1199,6 +1198,10 @@ window.DataService = {
   },
 
   async exportFullBackupJSON() {
+    if (window.App?.currentUser?.role !== "admin" || window.App?._guestGuideMode) {
+      window.App?.toast("⛔ Chỉ Quản trị viên (Admin) mới có quyền Lưu JSON dự phòng!", "error");
+      return;
+    }
     await this.getSettings();
     const payload = this.getLocalDB();
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -1210,6 +1213,10 @@ window.DataService = {
   },
 
   async importFullBackupJSON(file) {
+    if (window.App?.currentUser?.role !== "admin" || window.App?._guestGuideMode) {
+      window.App?.toast("⛔ Chỉ Quản trị viên (Admin) mới có quyền Nạp JSON!", "error");
+      return;
+    }
     await this.importSchoolBackupFile(file);
     window.App.toast("✅ Đã khôi phục dữ liệu toàn trường!", "success");
     location.reload();
