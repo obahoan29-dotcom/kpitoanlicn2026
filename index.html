@@ -1,3 +1,6 @@
+*(Đã thêm nút `🤖 AI điền tự động` + `🔄` ở tiêu đề Cột 11 cạnh chữ Mức chấm và nhúng `gemini-ai.js`)*
+
+```html
 <!DOCTYPE html>
 <html lang="vi">
 <head>
@@ -8,7 +11,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   <style>.hidden { display: none !important; }</style>
-  <link rel="stylesheet" href="style.css?v=20261221e" />
+  <link rel="stylesheet" href="style.css?v=20261221f" />
   <!-- Các thư viện ngoài chạy async để không bao giờ làm đơ giao diện khi mạng chậm -->
   <script async src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/mammoth@1.6.0/mammoth.browser.min.js"></script>
@@ -16,23 +19,24 @@
   <script async src="https://cdn.jsdelivr.net/npm/docx@8.5.0/build/index.umd.js"></script>
   <script async src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" onload="window.DataService?.attachCloudLate?.()"></script>
   <!-- Các file nội bộ chạy ngay lập tức + có ?v= chống cache cũ -->
-  <script defer src="config.js?v=20261221e"></script>
-  <script defer src="local-vault.js?v=20261221e"></script>
-  <script defer src="guides-data.js?v=20261221e"></script>
-  <script defer src="catalog-templates.js?v=20261221e"></script>
-  <script defer src="kpi-calculator.js?v=20261221e"></script>
-  <script defer src="storage-dual.js?v=20261221e"></script>
-  <script defer src="data-service.js?v=20261221e"></script>
-  <script defer src="file1-importer.js?v=20261221e"></script>
-  <script defer src="pdf-guide-viewer.js?v=20261221e"></script>
-  <script defer src="modal-kpi.js?v=20261221e"></script>
-  <script defer src="common-criteria.js?v=20261221e"></script>
-  <script defer src="yearly-summary.js?v=20261221e"></script>
-  <script defer src="export-word-nd233.js?v=20261221e"></script>
-  <script defer src="approval-dashboard.js?v=20261221e"></script>
-  <script defer src="admin-panel.js?v=20261221e"></script>
-  <script defer src="portal-news.js?v=20261221e"></script>
-  <script defer src="app.js?v=20261221e"></script>
+  <script defer src="config.js?v=20261221f"></script>
+  <script defer src="local-vault.js?v=20261221f"></script>
+  <script defer src="guides-data.js?v=20261221f"></script>
+  <script defer src="catalog-templates.js?v=20261221f"></script>
+  <script defer src="kpi-calculator.js?v=20261221f"></script>
+  <script defer src="storage-dual.js?v=20261221f"></script>
+  <script defer src="data-service.js?v=20261221f"></script>
+  <script defer src="file1-importer.js?v=20261221f"></script>
+  <script defer src="pdf-guide-viewer.js?v=20261221f"></script>
+  <script defer src="gemini-ai.js?v=20261221f"></script>
+  <script defer src="modal-kpi.js?v=20261221f"></script>
+  <script defer src="common-criteria.js?v=20261221f"></script>
+  <script defer src="yearly-summary.js?v=20261221f"></script>
+  <script defer src="export-word-nd233.js?v=20261221f"></script>
+  <script defer src="approval-dashboard.js?v=20261221f"></script>
+  <script defer src="admin-panel.js?v=20261221f"></script>
+  <script defer src="portal-news.js?v=20261221f"></script>
+  <script defer src="app.js?v=20261221f"></script>
 </head>
 <body class="dark-mode">
   <!-- TRANG CHỦ PORTAL -->
@@ -508,7 +512,15 @@
                 <div class="th-note">SL / CL / TĐ &amp; Gợi ý</div>
                 <button type="button" id="btn-toggle-c10-hints" class="btn-c10-toggle" onclick="ModalKPI.toggleHintsCollapse()" title="Thu gọn hoặc mở rộng phần gợi ý Admin ở Cột 10">🔽 Thu gọn gợi ý</button>
               </th>
-              <th rowspan="2" data-col="11" style="width:190px;min-width:170px"><div class="col-num">[11]</div>Mức chấm (Chi tiết)<div class="th-note">Phân số tự giãn</div></th>
+              <th rowspan="2" data-col="11" style="width:190px;min-width:170px">
+                <div class="col-num">[11]</div>
+                <div class="c11-head-inline">
+                  <span>Mức chấm (Chi tiết)</span>
+                  <button type="button" id="btn-ai-autofill" class="btn-c11-ai" onclick="GeminiAI.runAutoFillKpi()" title="Dùng Gemini AI học mẫu Hàng 1 để tự điền Cột 9, 10, 11 từ Hàng 2 trở đi">🤖 AI điền tự động</button>
+                  <button type="button" id="btn-ai-switch-key" class="btn-c11-key-switch hidden" onclick="GeminiAI.switchNextKey(true)" title="Chuyển nhanh sang Gemini Key tiếp theo">🔄</button>
+                </div>
+                <div class="th-note">Phân số tự giãn</div>
+              </th>
               <th rowspan="2" data-col="12" style="width:66px;min-width:58px"><div class="col-num">[12]</div>Mức chấm (%)</th>
               <th rowspan="2" data-col="13" style="width:72px;min-width:64px"><div class="col-num">[13]</div>Đóng góp KPI</th>
               <th rowspan="2" data-col="14" style="width:74px;min-width:66px"><div class="col-num">[14]</div>KPI tổng hợp</th>
