@@ -525,6 +525,20 @@ window.ModalKPI = {
 
     this.renderPeriodLockBanner(periodObj.label);
     document.getElementById("btn-kpi-update-hints")?.classList.toggle("hidden", !this.isAdminUser());
+
+    // Nút AI điền tự động & nút chuyển Key nhanh cho Admin ở tiêu đề Cột 11
+    const aiBtn = document.getElementById("btn-ai-autofill");
+    if (aiBtn) {
+      aiBtn.disabled = !this.isAdminUser() && this.isPeriodLockedForUser;
+    }
+    const aiSwBtn = document.getElementById("btn-ai-switch-key");
+    if (aiSwBtn) {
+      aiSwBtn.classList.toggle("hidden", !this.isAdminUser());
+      if (this.isAdminUser() && window.GeminiAI) {
+        window.GeminiAI.getConfig().then(cfg => window.GeminiAI.updateToolbarSwitchBtn(cfg.activeKeyIndex));
+      }
+    }
+
     window.App?.updateAdminOnlyControls?.();
     this.applyFontScale();
     this.applyTableScheme();
@@ -657,6 +671,67 @@ window.ModalKPI = {
     if (showToast) {
       window.App.toast("📢 Đã đồng bộ gợi ý!", "success");
     }
+  },
+
+  // Đổ kết quả AI từ Hàng 2 trở đi vào Cột 9, 10, 11 và tính lại Cột 12–15
+  applyAiAutoFillRows(aiItems = []) {
+    if (!Array.isArray(aiItems) || !aiItems.length) return 0;
+    let applied = 0;
+
+    aiItems.forEach(item => {
+      if (!item || item.rowIndex === undefined) return;
+      const idx = Number(item.rowIndex);
+      if (isNaN(idx) || idx < 1 || idx >= this.tasks.length) return;
+
+      const t = this.tasks[idx];
+      const key = t.code || `ROW_${idx}`;
+      const e = this.ensureEntryNormalized(key, t.storageNote);
+      if (this.isRowLockedForCurrentUser(e)) return;
+
+      e._edited = e._edited || {};
+
+      if (item.slHint !== undefined) {
+        e.slHint = String(item.slHint || "").trim();
+        e._edited.slHint = true;
+      }
+      if (item.clHint !== undefined) {
+        e.clHint = String(item.clHint || "").trim();
+        e._edited.clHint = true;
+      }
+      if (item.tdHint !== undefined) {
+        e.tdHint = String(item.tdHint || "").trim();
+        e._edited.tdHint = true;
+      }
+
+      e.slMult = Number(item.slMult) >= 100 ? 100 : (Number(item.slMult) || 90);
+      e.clMult = Number(item.clMult) >= 100 ? 100 : (Number(item.clMult) || 90);
+      e.tdMult = Number(item.tdMult) >= 100 ? 100 : (Number(item.tdMult) || 90);
+
+      if (window.GeminiAI?.normalizeFracsFromAi) {
+        e.slFracs = window.GeminiAI.normalizeFracsFromAi(item.slFracs, e.slMult);
+        e.clFracs = window.GeminiAI.normalizeFracsFromAi(item.clFracs, e.clMult);
+        e.tdFracs = window.GeminiAI.normalizeFracsFromAi(item.tdFracs, e.tdMult);
+      }
+
+      e._edited.slFracs = true;
+      e._edited.clFracs = true;
+      e._edited.tdFracs = true;
+
+      delete e.manualScore;
+      const m = window.KPICalculator.calcEntryMetrics(t.points, e);
+      if (!e.deptScoreManual) e.deptScore = m.score;
+      if (!e.prinScoreManual) e.prinScore = e.deptScore !== undefined ? e.deptScore : m.score;
+
+      applied++;
+    });
+
+    if (applied > 0) {
+      this.renderTable();
+      this.applyTaskFilter();
+      this.applyColumnVisibility();
+      this.scheduleAutoSave();
+    }
+    return applied;
   },
 
   async close() {
