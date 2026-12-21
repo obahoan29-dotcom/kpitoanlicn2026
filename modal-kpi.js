@@ -243,6 +243,10 @@ window.ModalKPI = {
         : `${this.tasks.length} đầu việc`;
     }
     this.updateAxisFilterChipsUI();
+    requestAnimationFrame(() => {
+      this.autoGrowAll();
+      this.fitColumnsToModal();
+    });
   },
 
   fitColumnsToModal() {
@@ -445,7 +449,7 @@ window.ModalKPI = {
   },
 
   isAdminUser() {
-    return window.App.currentUser?.role === "admin";
+    return window.App.currentUser?.role === "admin" && !window.App._guestGuideMode;
   },
 
   isRowLockedForCurrentUser(e) {
@@ -521,6 +525,7 @@ window.ModalKPI = {
 
     this.renderPeriodLockBanner(periodObj.label);
     document.getElementById("btn-kpi-update-hints")?.classList.toggle("hidden", !this.isAdminUser());
+    window.App?.updateAdminOnlyControls?.();
     this.applyFontScale();
     this.applyTableScheme();
     this.applyHintsCollapse(false);
@@ -689,12 +694,18 @@ window.ModalKPI = {
     });
   },
 
+  // Mở sâu hơn phần có chữ đúng 1 dòng (1 dòng chữ -> 2 dòng, 3 dòng chữ -> 4 dòng)
   autoGrow(el) {
-    if (!el) return;
-    el.style.height = "auto";
-    const minH = Math.max(el.scrollHeight + 6, 44);
-    el.style.minHeight = minH + "px";
-    el.style.height = "100%";
+    if (!el || el.offsetParent === null) return;
+    const cs = getComputedStyle(el);
+    const lh = parseFloat(cs.lineHeight) || (parseFloat(cs.fontSize || "16") * 1.42) || 22;
+    const bt = parseFloat(cs.borderTopWidth) || 0;
+    const bb = parseFloat(cs.borderBottomWidth) || 0;
+    el.style.minHeight = "0px";
+    el.style.height = "1px";
+    const targetH = Math.ceil(el.scrollHeight + lh + bt + bb);
+    el.style.height = targetH + "px";
+    el.style.minHeight = targetH + "px";
   },
 
   autoFitNumInput(el, minPx = 24) {
@@ -892,9 +903,9 @@ window.ModalKPI = {
                <div class="col10-head">
                  <span class="sub-tag ${sub.cls}">${sub.label}</span>
                  <span class="hint-collapsed-note hidden">💡 Gợi ý (đang thu gọn)</span>
-                 <textarea class="hint-admin-inp auto-grow" data-idx="${idx}" data-sub="${sub.key}" rows="2" placeholder="Gợi ý ${sub.label} chung (tự đồng bộ)..." oninput="ModalKPI.autoGrow(this);ModalKPI.onAdminHintInput(this, ${idx}, '${sub.key}')">${this.esc(adminHintVal)}</textarea>
+                 <textarea class="hint-admin-inp auto-grow" data-idx="${idx}" data-sub="${sub.key}" rows="1" placeholder="Gợi ý ${sub.label} chung (tự đồng bộ)..." oninput="ModalKPI.autoGrow(this);ModalKPI.onAdminHintInput(this, ${idx}, '${sub.key}')">${this.esc(adminHintVal)}</textarea>
                </div>
-               <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="2" placeholder="Nội dung ${sub.label} của hồ sơ..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
+               <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="1" placeholder="Nội dung ${sub.label} của hồ sơ..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
              </div>`
           : `<div class="col10-stack col10-box col10-box-${sub.key}">
                <div class="col10-head">
@@ -906,7 +917,7 @@ window.ModalKPI = {
                       </div>`
                    : `<span class="muted hint-empty-note" style="font-size:12px;font-style:italic">Chưa có gợi ý Admin</span>`}
                </div>
-               <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="2" ${rowDis} placeholder="Nhập nội dung ${sub.label} của bạn..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
+               <textarea class="hint-teacher-inp auto-grow" id="ht-${idx}-${sub.key}" rows="1" ${rowDis} placeholder="Nhập nội dung ${sub.label} của bạn..." oninput="ModalKPI.autoGrow(this);ModalKPI.onTeacherHintInput(this, ${idx}, '${sub.key}')">${this.esc(teacherVal)}</textarea>
              </div>`;
 
         const multVal = Number(e[sub.key + "Mult"] ?? 90);
@@ -962,16 +973,16 @@ window.ModalKPI = {
                 </label>
               </td>
               <td rowspan="3" data-col="4" class="${this.edCls(e, 'task')}">
-                <textarea class="cell-edit auto-grow ${this.edInpCls(e, 'task')}" ${rowDis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'task', 'task')">${this.esc(t.task)}</textarea>
+                <textarea rows="1" class="cell-edit auto-grow ${this.edInpCls(e, 'task')}" ${rowDis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'task', 'task')">${this.esc(t.task)}</textarea>
               </td>
               <td rowspan="3" data-col="5" class="${this.edCls(e, 'output')}">
-                <textarea class="cell-edit auto-grow ${this.edInpCls(e, 'output')}" ${rowDis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'output', 'output')">${this.esc(t.output)}</textarea>
+                <textarea rows="1" class="cell-edit auto-grow ${this.edInpCls(e, 'output')}" ${rowDis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'output', 'output')">${this.esc(t.output)}</textarea>
               </td>
               <td rowspan="3" data-col="6" class="${this.edCls(e, 'qtyUnit')}">
-                <textarea class="cell-edit auto-grow ${this.edInpCls(e, 'qtyUnit')}" ${rowDis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'qtyUnit', 'qtyUnit')">${this.esc(t.qtyUnit)}</textarea>
+                <textarea rows="1" class="cell-edit auto-grow ${this.edInpCls(e, 'qtyUnit')}" ${rowDis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'qtyUnit', 'qtyUnit')">${this.esc(t.qtyUnit)}</textarea>
               </td>
               <td rowspan="3" data-col="7" class="${this.edCls(e, 'qualityProgress')}">
-                <textarea class="cell-edit auto-grow ${this.edInpCls(e, 'qualityProgress')}" ${rowDis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'qualityProgress', 'qualityProgress')">${this.esc(t.qualityProgress)}</textarea>
+                <textarea rows="1" class="cell-edit auto-grow ${this.edInpCls(e, 'qualityProgress')}" ${rowDis} oninput="ModalKPI.autoGrow(this);ModalKPI.onTaskFieldChange(this, ${idx}, 'qualityProgress', 'qualityProgress')">${this.esc(t.qualityProgress)}</textarea>
               </td>
               <td rowspan="3" data-col="8" class="col8-td text-center ${this.edCls(e, 'points')}">
                 <input type="number" step="0.25" class="cell-edit text-center inp-pts ${this.edInpCls(e, 'points')}" style="font-weight:800" value="${Number(t.points)}" ${rowDis} oninput="ModalKPI.onPtsChange(this, ${idx})" />
@@ -1013,7 +1024,7 @@ window.ModalKPI = {
                 <span class="calc-val-pill" style="color:#1e3a8a;background:#dbeafe" id="c14-${idx}">${metrics.kpiTotal.toFixed(2)}%</span>
               </td>
 
-              <td rowspan="3" data-col="15" class="text-center ${anyLockIcon ? "row-locked-cell-green" : ""}" style="vertical-align:middle">
+              <td rowspan="3" data-col="15" class="col15-td text-center ${anyLockIcon ? "row-locked-cell-green" : ""}" style="vertical-align:middle">
                 <div class="score-15-wrap">
                   <div class="score-15-main" id="c15-self-${idx}">${selfScore.toFixed(2)}</div>
                   <div class="score-15-sub">
@@ -1055,7 +1066,7 @@ window.ModalKPI = {
                 </div>
               </td>
               <td rowspan="3" data-col="16" class="${this.edCls(e, 'loc')}">
-                <textarea class="cell-edit auto-grow inp-loc ${this.edInpCls(e, 'loc')}" ${rowDis} placeholder="Nơi lưu trữ..." oninput="ModalKPI.autoGrow(this);ModalKPI.onLocChange(this, '${this.esc(key)}', this.value)">${this.esc(e.storageLoc || "")}</textarea>
+                <textarea rows="1" class="cell-edit auto-grow inp-loc ${this.edInpCls(e, 'loc')}" ${rowDis} placeholder="Nơi lưu trữ..." oninput="ModalKPI.autoGrow(this);ModalKPI.onLocChange(this, '${this.esc(key)}', this.value)">${this.esc(e.storageLoc || "")}</textarea>
               </td>
             ` : ""}
           </tr>`;
@@ -1547,7 +1558,7 @@ window.ModalKPI = {
         <td data-col="14" class="${h(14)} text-center" style="font-size:13.5px">
           ${totalCol8 > 0 ? ((totalB / totalCol8) * 100).toFixed(2) + "%" : "—"}
         </td>
-        <td data-col="15" class="${h(15)}">
+        <td data-col="15" class="${h(15)} col15-td">
           <div class="tfoot-col15-grid">
             <div class="tfoot-col15-line"><span>Tự:</span><b style="color:#059669">${totalB.toFixed(2)}</b></div>
             <div class="tfoot-col15-line"><span>Tổ:</span><b style="color:#1d4ed8">${totalBDept.toFixed(2)}</b></div>
